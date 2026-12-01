@@ -1,0 +1,1723 @@
+/*
+ * Glass — theme.css  v0.4.0
+ * Author: b1u
+ *
+ * Consolidated from:
+ *   theme.css v0.3.0, overlay-content.css, task-styling.css,
+ *   hide-properties.css, neon-dashboard.css, starfield-minimal.css
+ *
+ * ── ACCENT ────────────────────────────────────────────────────────────────
+ * On its own, Glass uses one accent per mode (--gg-day-accent).
+ * With the Æther plugin, --interactive-accent follows the sun: Æther blends
+ * --gg-day-accent into --gg-night-accent (OKLCH, warm way round) and reads
+ * both from :root, where the presets below set them per light/dark mode.
+ *
+ * ── TRANSLUCENCY ─────────────────────────────────────────────────────────
+ * For the desktop to show through, turn on Obsidian's
+ * Settings → Appearance → Translucent window (Windows, macOS).
+ * ─────────────────────────────────────────────────────────────────────────
+ */
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   STYLE SETTINGS PLUGIN SUPPORT
+   ═══════════════════════════════════════════════════════════════════════════
+
+@settings
+
+name: Glass
+id: glass
+settings:
+  -
+    id: gg-info
+    title: "Glass"
+    description: |
+      A translucent glass-and-neon theme for Obsidian.
+      Sidebars, status bar, modals, and tabs all become glass.
+      The note canvas stays opaque so reading is never compromised.
+
+      **Accent colours** blend from Day to Night with the sun when the
+      Æther plugin is installed; on their own they stay fixed per mode.
+    type: info-text
+    markdown: true
+  -
+    id: gg-appearance-heading
+    title: "🎨 Appearance"
+    type: heading
+    level: 1
+    collapsed: false
+  -
+    id: gg-preset
+    title: "Theme Preset"
+    description: "Starting colour palette. Individual controls below override it."
+    type: class-select
+    allowEmpty: false
+    default: gg-preset-neon
+    options:
+      -
+        label: "Neon (default)"
+        value: gg-preset-neon
+      -
+        label: "Muted"
+        value: gg-preset-muted
+      -
+        label: "Pastel"
+        value: gg-preset-pastel
+      -
+        label: "Clean"
+        value: gg-preset-clean
+  -
+    id: gg-accent-heading
+    title: "✨ Accent Colours"
+    description: "Not read by the Æther Loader plugin (it reads the root element; Style Settings writes on body). Set the accents in Æther Loader settings → Main screen instead."
+    type: heading
+    level: 2
+    collapsed: false
+  -
+    id: gg-day-accent
+    title: "Day Accent"
+    description: "Accent at solar noon. Default: warm gold #D9C95E"
+    type: variable-color
+    opacity: false
+    format: hex
+    default: "#D9C95E"
+  -
+    id: gg-night-accent
+    title: "Night Accent"
+    description: "Accent at midnight. Default: cool blue #5E77D9"
+    type: variable-color
+    opacity: false
+    format: hex
+    default: "#5E77D9"
+  -
+    id: gg-glass-heading
+    title: "🫧 Glass & Blur"
+    type: heading
+    level: 2
+    collapsed: false
+  -
+    id: gg-blur
+    title: "Blur Intensity"
+    description: "Backdrop blur on all glass surfaces. 0 = flat."
+    type: variable-number-slider
+    default: 20
+    min: 0
+    max: 80
+    step: 1
+    format: px
+  -
+    id: gg-panel-opacity
+    title: "Panel Opacity"
+    description: "Opacity of the tinted glass base layer. 0 = fully clear, 1 = opaque."
+    type: variable-number-slider
+    default: 0.55
+    min: 0
+    max: 1
+    step: 0.01
+  -
+    id: gg-tint-color
+    title: "Glass Tint Colour"
+    description: "Colour overlaid on the blurred glass surface."
+    type: variable-color
+    opacity: false
+    format: hex
+    default: "#0d0d1a"
+  -
+    id: gg-tint-opacity
+    title: "Tint Intensity"
+    description: "Strength of the tint overlay. 0 = off."
+    type: variable-number-slider
+    default: 0.25
+    min: 0
+    max: 0.8
+    step: 0.01
+  -
+    id: gg-border-opacity
+    title: "Glass Edge Opacity"
+    description: "Visibility of the rim highlight on glass panel edges."
+    type: variable-number-slider
+    default: 0.18
+    min: 0
+    max: 0.6
+    step: 0.01
+  -
+    id: gg-neon-heading
+    title: "💡 Neon / Dashboard"
+    type: heading
+    level: 2
+    collapsed: false
+  -
+    id: gg-neon-glow-strength
+    title: "Neon Glow Strength"
+    description: "Controls glow spread on neon cards and terminal elements."
+    type: variable-number-slider
+    default: 10
+    min: 0
+    max: 40
+    step: 1
+    format: px
+  -
+    id: gg-terminal-bg
+    title: "Terminal Background"
+    description: "Background colour of .neon-terminal blocks."
+    type: variable-color
+    opacity: false
+    format: hex
+    default: "#080712"
+  -
+    id: gg-terminal-fg
+    title: "Terminal Foreground"
+    description: "Text colour of .neon-terminal blocks."
+    type: variable-color
+    opacity: false
+    format: hex
+    default: "#69db7c"
+  -
+    id: gg-animation-heading
+    title: "⚛️ Animations"
+    type: heading
+    level: 2
+    collapsed: true
+  -
+    id: gg-no-animation
+    title: "Disable All Animations"
+    description: "Kills every CSS transition and keyframe in this theme."
+    type: class-toggle
+    default: false
+  -
+    id: gg-animate-modals
+    title: "Animate Modals / Settings"
+    description: "Scale + fade when opening any modal or settings panel."
+    type: class-toggle
+    default: false
+  -
+    id: gg-animate-notes
+    title: "Animate Note Opening (beta)"
+    description: "Fade-in + slide-up when switching notes."
+    type: class-toggle
+    default: false
+  -
+    id: gg-misc-heading
+    title: "🧩 Miscellaneous"
+    type: heading
+    level: 2
+    collapsed: true
+  -
+    id: file-line-width
+    title: "Note Max Width"
+    type: variable-number-slider
+    default: 700
+    min: 400
+    max: 1400
+    step: 10
+    format: px
+  -
+    id: gg-scrollbar-width
+    title: "Scrollbar Width"
+    description: "0 = hidden."
+    type: variable-number-slider
+    default: 6
+    min: 0
+    max: 16
+    step: 1
+    format: px
+  -
+    id: gg-hide-canvas-dots
+    title: "Hide Canvas Dots"
+    description: "Removes the dot-grid pattern from the canvas background."
+    type: class-toggle
+    default: false
+  -
+    id: gg-show-properties
+    title: "Show Properties Panel"
+    description: "When off, frontmatter properties are hidden in notes. Dashboard notes always hide them."
+    type: class-toggle
+    default: false
+
+*/
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   ROOT DEFAULTS
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* ── Accent source colours (read by splash-screen.js via getComputedStyle) */
+  --gg-day-accent:   #D9C95E;
+  --gg-night-accent: #5E77D9;
+
+  /* Obsidian declares its own tokens (--interactive-accent, --background-*,
+     --divider-*, --file-line-width, --scrollbar-width) on body, so a :root
+     value for any of them is shadowed and never applies. Override those on
+     .theme-dark / .theme-light instead. Note that the plugin's own surfaces
+     rely on --background-primary staying opaque. */
+
+  /* ── Glass surface */
+  --gg-blur:           20px;
+  --gg-panel-opacity:  0.55;
+  --gg-tint-color:     #0d0d1a;
+  --gg-tint-opacity:   0.25;
+  --gg-border-opacity: 0.18;
+
+  /* ── Neon / Dashboard */
+  --gg-neon-glow-strength: 10px;
+  --gg-terminal-bg:        #080712;
+  --gg-terminal-fg:        #69db7c;
+
+  /* ── Layout */
+  --gg-scrollbar-width: 6px;
+
+  /* ── Animation timings */
+  --gg-anim-base: 400ms;
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   THEME-DARK
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.theme-dark {
+  /* The preset's day accent; with Æther it follows the sun instead. */
+  --interactive-accent:       var(--gg-day-accent);
+  --interactive-accent-hover: color-mix(in srgb, var(--interactive-accent) 85%, white);
+  --text-normal:    #e0dff8;
+  --text-muted:     #7a788f;
+  --text-faint:     #4a4860;
+  /* Dark ink: white is ~1.7:1 on the yellow day accent */
+  --text-on-accent: #0e0d17;
+  --text-accent:             var(--interactive-accent);
+  --text-accent-hover:       var(--interactive-accent-hover);
+  --text-error:    #ff6b6b;
+  --text-warning:  #ffcc66;
+  --text-success:  #69db7c;
+  --text-highlight-bg: rgba(94, 119, 217, 0.28);
+  --text-selection:    rgba(94, 119, 217, 0.22);
+
+  --gg-canvas-bg: #0e0d17;
+  --gg-panel-bg:  rgba(8, 7, 18, var(--gg-panel-opacity));
+  --gg-tint-color:   #0d0d1a;
+
+  /* Terminal defaults — dark mode */
+  --gg-terminal-bg: #080712;
+  --gg-terminal-fg: #69db7c;
+
+  --background-modifier-form-field:             rgba(255, 255, 255, 0.05);
+  --background-modifier-form-field-highlighted: rgba(255, 255, 255, 0.08);
+  --background-modifier-hover:                  rgba(255, 255, 255, 0.06);
+  --background-modifier-active-hover:           rgba(255, 255, 255, 0.10);
+  --background-modifier-box-shadow:             rgba(0, 0, 0, 0.5);
+  --background-modifier-success:                rgba(105, 219, 124, 0.14);
+  --background-modifier-error:                  rgba(255, 107, 107, 0.14);
+  --background-modifier-error-rgb:              255, 107, 107;
+  --background-primary-alt:                     rgba(255, 255, 255, 0.02);
+  --background-secondary-alt:                   rgba(255, 255, 255, 0.03);
+
+  --scrollbar-bg:              rgba(255, 255, 255, 0.04);
+  --scrollbar-thumb-bg:        rgba(255, 255, 255, 0.18);
+  --scrollbar-active-thumb-bg: rgba(255, 255, 255, 0.30);
+
+  --code-background:  rgba(255, 255, 255, 0.08);
+  --code-normal:      #c0bef0;
+  --code-comment:     #5a5880;
+  --code-punctuation: #9a98c0;
+  --code-tag:         #f07178;
+  --code-string:      #c3e88d;
+  --code-value:       #f78c6c;
+  --code-keyword:     #bb80b3;
+  --code-function:    #82aaff;
+
+  --table-border-color:       rgba(255, 255, 255, 0.08);
+  --table-header-background:  rgba(255, 255, 255, 0.05);
+  --table-row-alt-background: rgba(255, 255, 255, 0.025);
+
+  /* Nav */
+  --nav-item-color:               #b0aed0;
+  --nav-item-color-hover:         #e0dff8;
+  --nav-item-color-active:        #e0dff8;
+  --nav-item-color-selected:      var(--interactive-accent);
+  --nav-item-background-hover:    rgba(255, 255, 255, 0.05);
+  --nav-item-background-active:   rgba(255, 255, 255, 0.08);
+  --nav-item-background-selected: rgba(94, 119, 217, 0.14);
+  --vault-name-color:             #7a788f;
+
+  /* Tabs */
+  --tab-text-color:              #7a788f;
+  --tab-text-color-active:       #e0dff8;
+  --tab-text-color-focused:      #b0aed0;
+  --tab-text-color-focused-active: #e0dff8;
+  --tab-background-active:       rgba(255, 255, 255, 0.07);
+  --tab-divider-color:           rgba(255, 255, 255, 0.06);
+  --tab-outline-color:           rgba(255, 255, 255, 0.08);
+
+  /* Interactive */
+  --interactive-normal: rgba(255, 255, 255, 0.06);
+  --interactive-hover:  rgba(255, 255, 255, 0.10);
+  --checkbox-color:             var(--interactive-accent);
+  --checkbox-color-hover:       var(--interactive-accent-hover);
+  --checklist-done-color:       #4a4860;
+  --toggle-thumb-color:         #ffffff;
+  --toggle-track-color:         rgba(255, 255, 255, 0.15);
+  --toggle-track-color-checked: var(--interactive-accent);
+  --slider-track-background:    rgba(255, 255, 255, 0.15);
+
+  /* Blockquotes */
+  --blockquote-border-color:     var(--interactive-accent);
+  --blockquote-color:            #b0aed0;
+  --blockquote-background-color: rgba(94, 119, 217, 0.07);
+  --blockquote-border-thickness: 3px;
+
+  /* Embeds */
+  --embed-border-left: 3px solid rgba(94, 119, 217, 0.38);
+  --embed-background:  rgba(255, 255, 255, 0.025);
+
+  /* Graph */
+  --graph-node:            rgba(94, 119, 217, 0.75);
+  --graph-node-unresolved: rgba(122, 120, 143, 0.50);
+  --graph-node-focused:    var(--interactive-accent);
+  --graph-node-tag:        rgba(217, 201, 94, 0.70);
+  --graph-node-attachment: rgba(105, 219, 124, 0.70);
+  --graph-line:            rgba(255, 255, 255, 0.08);
+  --graph-text:            #7a788f;
+
+  /* Tags */
+  --tag-color:              rgba(94, 119, 217, 0.90);
+  --tag-color-hover:        var(--interactive-accent);
+  --tag-background:         rgba(94, 119, 217, 0.12);
+  --tag-background-hover:   rgba(94, 119, 217, 0.20);
+  --tag-border-color:       rgba(94, 119, 217, 0.28);
+  --tag-border-color-hover: rgba(94, 119, 217, 0.50);
+  --tag-padding-x: 0.5em;
+  --tag-padding-y: 0.15em;
+  --tag-radius:    99px;
+
+  /* Callouts */
+  --callout-border-width: 0px;
+  --callout-padding:      12px 16px;
+  --callout-radius:       6px;
+
+  /* Inline title */
+  --inline-title-color:  #e0dff8;
+  --inline-title-size:   1.8em;
+  --inline-title-weight: 600;
+
+  /* Properties */
+  --metadata-label-text-color: #7a788f;
+  --metadata-input-text-color: #b0aed0;
+  --metadata-background:       rgba(255, 255, 255, 0.025);
+  --metadata-border-color:     rgba(255, 255, 255, 0.06);
+
+  /* Ribbon */
+  --ribbon-background:           rgba(8, 7, 18, 0.70);
+  --ribbon-background-collapsed: rgba(8, 7, 18, 0.80);
+}
+
+/* Note canvas — stays opaque */
+.theme-dark .workspace-split.mod-vertical.mod-root {
+  background: var(--gg-canvas-bg) !important;
+}
+
+/* ── Glass surfaces — outermost containers only ──────────────────────────
+   Children must NOT receive backdrop-filter; double-paint causes the
+   ghost artifact. Glass lives at the sidedock boundary. */
+.theme-dark .workspace-split.mod-horizontal.mod-sidedock.mod-left-split,
+.theme-dark .workspace-split.mod-horizontal.mod-sidedock.mod-right-split,
+.theme-dark .workspace-ribbon,
+.theme-dark .status-bar,
+.theme-dark .modal-container .modal,
+.theme-dark .prompt,
+.theme-dark .suggestion-container,
+.theme-dark .menu,
+.theme-dark .popover,
+.theme-dark .workspace-drawer {
+  background:              var(--gg-panel-bg) !important;
+  backdrop-filter:         blur(var(--gg-blur)) saturate(1.6) !important;
+  -webkit-backdrop-filter: blur(var(--gg-blur)) saturate(1.6) !important;
+}
+
+.theme-dark .status-bar {
+  position: relative;
+}
+
+/* Titlebar — border only; Electron/OS frame owns the background */
+.theme-dark .titlebar {
+  border-bottom: 1px solid rgba(255, 255, 255, var(--gg-border-opacity));
+}
+
+/* ── Tint overlay (both themes) ────────────────────────────────────────
+   z-index -1, not 0: each of these surfaces is a stacking context (its
+   backdrop-filter), so -1 sits above the surface's own background and
+   below all of its content. At 0 the tint painted over every child that
+   isn't positioned (modal titles and button rows, hover-preview text,
+   status-bar items, the vault-profile strip, mobile drawer content). */
+:is(.theme-dark, .theme-light) .workspace-split.mod-horizontal.mod-sidedock.mod-left-split::before,
+:is(.theme-dark, .theme-light) .workspace-split.mod-horizontal.mod-sidedock.mod-right-split::before,
+:is(.theme-dark, .theme-light) .status-bar::before,
+:is(.theme-dark, .theme-light) .modal-container .modal::before,
+:is(.theme-dark, .theme-light) .prompt::before,
+:is(.theme-dark, .theme-light) .suggestion-container::before,
+:is(.theme-dark, .theme-light) .menu::before,
+:is(.theme-dark, .theme-light) .popover::before,
+:is(.theme-dark, .theme-light) .workspace-drawer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--gg-tint-color);
+  opacity: var(--gg-tint-opacity);
+  pointer-events: none;
+  z-index: -1;
+  border-radius: inherit;
+}
+
+.theme-dark  .workspace-ribbon,
+.theme-light .workspace-ribbon {
+  overflow: hidden;
+}
+
+.theme-dark .workspace-ribbon {
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--gg-tint-color) calc(var(--gg-tint-opacity) * 100%), transparent),
+      color-mix(in srgb, var(--gg-tint-color) calc(var(--gg-tint-opacity) * 100%), transparent)
+    ),
+    var(--gg-panel-bg) !important;
+}
+
+
+/* ── Children → transparent, no blur of their own (both themes) ───────────
+   .tree-item / .tree-item-self are deliberately not listed: a transparent
+   !important background there erases Obsidian's hover, multi-select,
+   drag-over and dragged-row states, which the --nav-item-background-*
+   values above exist to colour. They have no background of their own. */
+:is(.theme-dark, .theme-light) .nav-header,
+:is(.theme-dark, .theme-light) .nav-header-left,
+:is(.theme-dark, .theme-light) .nav-buttons-container,
+:is(.theme-dark, .theme-light) .nav-files-container,
+:is(.theme-dark, .theme-light) .workspace-tab-header-container,
+:is(.theme-dark, .theme-light) .workspace-tab-header-container-inner,
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="file-explorer"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="search"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="outline"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="tag"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="backlink"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="bookmarks"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="starred"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="graph"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="localgraph"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="empty"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="recent-files"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="calendar"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="kanban"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="excalidraw"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="audio"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="image"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="pdf"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="video"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="release-notes"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="file-properties"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="all-properties"],
+:is(.theme-dark, .theme-light) .workspace-leaf-content[data-type="dataview"] {
+  background:              transparent !important;
+  backdrop-filter:         none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Panel edge highlights */
+.theme-dark .workspace-split.mod-horizontal.mod-sidedock.mod-left-split {
+  border-right: 1px solid rgba(255, 255, 255, var(--gg-border-opacity));
+}
+.theme-dark .workspace-split.mod-horizontal.mod-sidedock.mod-right-split {
+  border-left: 1px solid rgba(255, 255, 255, var(--gg-border-opacity));
+}
+.theme-dark .status-bar {
+  border-top: 1px solid rgba(255, 255, 255, var(--gg-border-opacity));
+}
+.theme-dark .workspace-tab-header-container {
+  border-bottom: 1px solid rgba(255, 255, 255, calc(var(--gg-border-opacity) * 0.5));
+}
+
+/* Modal scrim */
+.theme-dark .modal-container .modal-bg {
+  background:              rgba(0, 0, 0, 0.55) !important;
+  backdrop-filter:         blur(4px) !important;
+  -webkit-backdrop-filter: blur(4px) !important;
+}
+
+/* Modal chrome */
+.theme-dark .modal-container .modal {
+  border: 1px solid rgba(255, 255, 255, var(--gg-border-opacity));
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.3),
+    0 24px 64px rgba(0, 0, 0, 0.6);
+}
+
+/* Context menus / command palette */
+.theme-dark .menu,
+.theme-dark .suggestion-container,
+.theme-dark .prompt {
+  border: 1px solid rgba(255, 255, 255, var(--gg-border-opacity));
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(0, 0, 0, 0.2);
+}
+
+/* Tab headers */
+.theme-dark .workspace-tab-header { background: transparent !important; }
+.theme-dark .workspace-tab-header.is-active {
+  background: rgba(255, 255, 255, 0.07) !important;
+  box-shadow: inset 0 -2px 0 var(--interactive-accent);
+}
+
+/* Active file in nav */
+.theme-dark .nav-file-title.is-active,
+.theme-dark .tree-item-self.is-active {
+  background: rgba(255, 255, 255, 0.08) !important;
+  box-shadow: inset 2px 0 0 var(--interactive-accent);
+}
+
+/* The rules from here to the checkboxes are identical in both themes (only
+   the variables differ), so they are written once for both. :is() keeps the
+   specificity each rule had under its single-theme prefix. */
+
+/* Scrollbars */
+:is(.theme-dark, .theme-light) ::-webkit-scrollbar       { width: var(--gg-scrollbar-width); height: var(--gg-scrollbar-width); }
+:is(.theme-dark, .theme-light) ::-webkit-scrollbar-track { background: var(--scrollbar-bg); }
+:is(.theme-dark, .theme-light) ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb-bg); border-radius: 999px; }
+:is(.theme-dark, .theme-light) ::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-active-thumb-bg); }
+
+/* Blockquotes */
+:is(.theme-dark, .theme-light) .markdown-preview-view blockquote,
+:is(.theme-dark, .theme-light) .markdown-rendered blockquote {
+  background:    var(--blockquote-background-color);
+  border-left:   var(--blockquote-border-thickness) solid var(--blockquote-border-color);
+  color:         var(--blockquote-color);
+  border-radius: 0 4px 4px 0;
+  padding:       0.6em 1em;
+  margin:        0.8em 0;
+}
+
+/* Callouts */
+.theme-dark .callout {
+  background:    rgba(var(--callout-color), 0.10) !important;
+  border-left:   3px solid rgba(var(--callout-color), 0.60) !important;
+  border-radius: var(--callout-radius) !important;
+}
+.theme-dark .callout-title {
+  color: rgba(var(--callout-color), 1.0) !important;
+  font-weight: 600;
+}
+
+/* Embedded notes */
+:is(.theme-dark, .theme-light) .markdown-embed {
+  border-left:   var(--embed-border-left) !important;
+  background:    var(--embed-background) !important;
+  border-radius: 0 4px 4px 0;
+  padding-left:  0.8em;
+}
+
+/* Tags — a.tag only: a bare .tag also matches Prism's span.token.tag in code blocks */
+:is(.theme-dark, .theme-light) a.tag {
+  color:           var(--tag-color) !important;
+  background:      var(--tag-background) !important;
+  border:          1px solid var(--tag-border-color) !important;
+  border-radius:   var(--tag-radius) !important;
+  padding:         var(--tag-padding-y) var(--tag-padding-x) !important;
+  text-decoration: none !important;
+  transition: background 150ms, border-color 150ms, color 150ms;
+}
+:is(.theme-dark, .theme-light) a.tag:hover {
+  color:        var(--tag-color-hover) !important;
+  background:   var(--tag-background-hover) !important;
+  border-color: var(--tag-border-color-hover) !important;
+}
+
+/* Properties / Frontmatter — styled, not hidden globally */
+:is(.theme-dark, .theme-light) .metadata-container {
+  background:    var(--metadata-background) !important;
+  border-bottom: 1px solid var(--metadata-border-color) !important;
+}
+:is(.theme-dark, .theme-light) .metadata-property-key   { color: var(--metadata-label-text-color) !important; }
+:is(.theme-dark, .theme-light) .metadata-property-value { color: var(--metadata-input-text-color) !important; }
+
+/* Inline title */
+:is(.theme-dark, .theme-light) .inline-title { color: var(--inline-title-color) !important; }
+
+/* Graph colours need no rules here: Obsidian already maps each
+   .graph-view.color-* class to the --graph-* variables set above. */
+
+/* Checkboxes / Tasks */
+.theme-dark .task-list-item-checkbox { border-color: rgba(255,255,255,0.25) !important; }
+:is(.theme-dark, .theme-light) .task-list-item-checkbox:checked {
+  background:   var(--checkbox-color) !important;
+  border-color: var(--checkbox-color) !important;
+}
+:is(.theme-dark, .theme-light) .task-list-item.is-checked .task-list-item-text {
+  color: var(--checklist-done-color) !important;
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   THEME-LIGHT
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.theme-light {
+  --text-normal:    #1a1928;
+  --text-muted:     #5a5870;
+  --text-faint:     #9a98b0;
+  /* Dark ink: white is ~1.7:1 on the yellow day accent */
+  --text-on-accent: #0e0d17;
+  --text-accent:       var(--interactive-accent);
+  --text-accent-hover: var(--interactive-accent-hover);
+  --text-error:    #cc3333;
+  --text-warning:  #bb7700;
+  --text-success:  #227744;
+  --text-highlight-bg: rgba(74, 110, 217, 0.18);
+  --text-selection:    rgba(74, 110, 217, 0.15);
+
+  /* The preset's day accent; with Æther it follows the sun instead. */
+  --interactive-accent:       var(--gg-day-accent);
+  --interactive-accent-hover: color-mix(in srgb, var(--interactive-accent) 85%, black);
+
+  --gg-canvas-bg: #f4f4f8;
+  --gg-panel-bg:  rgba(230, 228, 242, var(--gg-panel-opacity));
+  --gg-tint-color:     #f0eeff;
+  --gg-tint-opacity:   0.4;
+  --gg-border-opacity: 0.12;
+
+  /* Terminal — readable on light */
+  --gg-terminal-bg: #f0eeff;
+  --gg-terminal-fg: #227744;
+
+  --background-modifier-form-field:             rgba(0, 0, 0, 0.04);
+  --background-modifier-form-field-highlighted: rgba(0, 0, 0, 0.07);
+  --background-modifier-hover:                  rgba(0, 0, 0, 0.04);
+  --background-modifier-active-hover:           rgba(0, 0, 0, 0.07);
+  --background-modifier-box-shadow:             rgba(0, 0, 0, 0.15);
+  --background-modifier-success:                rgba(34, 119, 68, 0.12);
+  --background-modifier-error:                  rgba(204, 51, 51, 0.10);
+  --background-modifier-error-rgb:              204, 51, 51;
+  --background-primary-alt:                     rgba(0, 0, 0, 0.015);
+  --background-secondary-alt:                   rgba(0, 0, 0, 0.025);
+
+  --scrollbar-bg:              rgba(0, 0, 0, 0.04);
+  --scrollbar-thumb-bg:        rgba(0, 0, 0, 0.18);
+  --scrollbar-active-thumb-bg: rgba(0, 0, 0, 0.30);
+
+  --code-background:  rgba(0, 0, 0, 0.06);
+  --code-normal:      #2a2840;
+  --code-comment:     #9a98b0;
+  --code-punctuation: #6a6880;
+  --code-tag:         #cc3333;
+  --code-string:      #227744;
+  --code-value:       #bb5500;
+  --code-keyword:     #7733bb;
+  --code-function:    #3355bb;
+
+  --table-border-color:       rgba(0, 0, 0, 0.08);
+  --table-header-background:  rgba(0, 0, 0, 0.04);
+  --table-row-alt-background: rgba(0, 0, 0, 0.02);
+
+  /* Nav */
+  --nav-item-color:               #5a5870;
+  --nav-item-color-hover:         #1a1928;
+  --nav-item-color-active:        #1a1928;
+  --nav-item-color-selected:      var(--interactive-accent);
+  --nav-item-background-hover:    rgba(0, 0, 0, 0.04);
+  --nav-item-background-active:   rgba(0, 0, 0, 0.07);
+  --nav-item-background-selected: rgba(74, 110, 217, 0.10);
+  --vault-name-color:             #9a98b0;
+
+  /* Tabs */
+  --tab-text-color:               #9a98b0;
+  --tab-text-color-active:        #1a1928;
+  --tab-text-color-focused:       #5a5870;
+  --tab-text-color-focused-active: #1a1928;
+  --tab-background-active:        rgba(0, 0, 0, 0.06);
+  --tab-divider-color:            rgba(0, 0, 0, 0.06);
+  --tab-outline-color:            rgba(0, 0, 0, 0.08);
+
+  /* Interactive */
+  --interactive-normal: rgba(0, 0, 0, 0.05);
+  --interactive-hover:  rgba(0, 0, 0, 0.08);
+  --checkbox-color:             var(--interactive-accent);
+  --checkbox-color-hover:       var(--interactive-accent-hover);
+  --checklist-done-color:       #9a98b0;
+  --toggle-thumb-color:         #ffffff;
+  --toggle-track-color:         rgba(0, 0, 0, 0.15);
+  --toggle-track-color-checked: var(--interactive-accent);
+  --slider-track-background:    rgba(0, 0, 0, 0.12);
+
+  /* Blockquotes */
+  --blockquote-border-color:     var(--interactive-accent);
+  --blockquote-color:            #5a5870;
+  --blockquote-background-color: rgba(74, 110, 217, 0.06);
+  --blockquote-border-thickness: 3px;
+
+  /* Embeds */
+  --embed-border-left: 3px solid rgba(74, 110, 217, 0.32);
+  --embed-background:  rgba(0, 0, 0, 0.02);
+
+  /* Graph */
+  --graph-node:            rgba(74, 110, 217, 0.70);
+  --graph-node-unresolved: rgba(154, 152, 176, 0.50);
+  --graph-node-focused:    var(--interactive-accent);
+  --graph-node-tag:        rgba(187, 119, 0, 0.70);
+  --graph-node-attachment: rgba(34, 119, 68, 0.70);
+  --graph-line:            rgba(0, 0, 0, 0.10);
+  --graph-text:            #9a98b0;
+
+  /* Tags */
+  --tag-color:              rgba(74, 110, 217, 0.90);
+  --tag-color-hover:        var(--interactive-accent);
+  --tag-background:         rgba(74, 110, 217, 0.10);
+  --tag-background-hover:   rgba(74, 110, 217, 0.18);
+  --tag-border-color:       rgba(74, 110, 217, 0.24);
+  --tag-border-color-hover: rgba(74, 110, 217, 0.45);
+  --tag-padding-x: 0.5em;
+  --tag-padding-y: 0.15em;
+  --tag-radius:    99px;
+
+  /* Callouts */
+  --callout-border-width: 0px;
+  --callout-padding:      12px 16px;
+  --callout-radius:       6px;
+
+  /* Inline title */
+  --inline-title-color:  #1a1928;
+  --inline-title-size:   1.8em;
+  --inline-title-weight: 600;
+
+  /* Properties */
+  --metadata-label-text-color: #9a98b0;
+  --metadata-input-text-color: #5a5870;
+  --metadata-background:       rgba(0, 0, 0, 0.02);
+  --metadata-border-color:     rgba(0, 0, 0, 0.06);
+
+  /* Ribbon */
+  --ribbon-background:           rgba(230, 228, 242, 0.85);
+  --ribbon-background-collapsed: rgba(230, 228, 242, 0.92);
+}
+
+.theme-light .workspace-split.mod-vertical.mod-root {
+  background: var(--gg-canvas-bg) !important;
+}
+
+.theme-light .workspace-split.mod-horizontal.mod-sidedock.mod-left-split,
+.theme-light .workspace-split.mod-horizontal.mod-sidedock.mod-right-split,
+.theme-light .workspace-ribbon,
+.theme-light .status-bar,
+.theme-light .modal-container .modal,
+.theme-light .prompt,
+.theme-light .suggestion-container,
+.theme-light .menu,
+.theme-light .popover,
+.theme-light .workspace-drawer {
+  background:              var(--gg-panel-bg) !important;
+  backdrop-filter:         blur(var(--gg-blur)) saturate(1.4) !important;
+  -webkit-backdrop-filter: blur(var(--gg-blur)) saturate(1.4) !important;
+}
+
+.theme-light .status-bar {
+  position: relative;
+}
+
+.theme-light .titlebar {
+  border-bottom: 1px solid rgba(0, 0, 0, var(--gg-border-opacity));
+}
+
+.theme-light .workspace-ribbon {
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--gg-tint-color) calc(var(--gg-tint-opacity) * 100%), transparent),
+      color-mix(in srgb, var(--gg-tint-color) calc(var(--gg-tint-opacity) * 100%), transparent)
+    ),
+    var(--gg-panel-bg) !important;
+}
+
+.theme-light .workspace-split.mod-horizontal.mod-sidedock.mod-left-split {
+  border-right: 1px solid rgba(0, 0, 0, var(--gg-border-opacity));
+}
+.theme-light .workspace-split.mod-horizontal.mod-sidedock.mod-right-split {
+  border-left: 1px solid rgba(0, 0, 0, var(--gg-border-opacity));
+}
+.theme-light .status-bar {
+  border-top: 1px solid rgba(0, 0, 0, var(--gg-border-opacity));
+}
+.theme-light .workspace-tab-header-container {
+  border-bottom: 1px solid rgba(0, 0, 0, calc(var(--gg-border-opacity) * 0.5));
+}
+
+.theme-light .modal-container .modal-bg {
+  background:              rgba(20, 20, 40, 0.25) !important;
+  backdrop-filter:         blur(4px) !important;
+  -webkit-backdrop-filter: blur(4px) !important;
+}
+.theme-light .modal-container .modal {
+  border: 1px solid rgba(0, 0, 0, var(--gg-border-opacity));
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.6),
+    0 24px 64px rgba(0, 0, 0, 0.2);
+}
+
+.theme-light .menu,
+.theme-light .suggestion-container,
+.theme-light .prompt {
+  border: 1px solid rgba(0, 0, 0, var(--gg-border-opacity));
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.12),
+    0 0 0 1px rgba(255, 255, 255, 0.5);
+}
+
+.theme-light .workspace-tab-header { background: transparent !important; }
+.theme-light .workspace-tab-header.is-active {
+  background: rgba(0, 0, 0, 0.06) !important;
+  box-shadow: inset 0 -2px 0 var(--interactive-accent);
+}
+
+.theme-light .nav-file-title.is-active,
+.theme-light .tree-item-self.is-active {
+  background: rgba(0, 0, 0, 0.06) !important;
+  box-shadow: inset 2px 0 0 var(--interactive-accent);
+}
+
+/* Callouts — light */
+.theme-light .callout {
+  background:    rgba(var(--callout-color), 0.07) !important;
+  border-left:   3px solid rgba(var(--callout-color), 0.50) !important;
+  border-radius: var(--callout-radius) !important;
+}
+.theme-light .callout-title {
+  color: rgba(var(--callout-color), 0.90) !important;
+  font-weight: 600;
+}
+
+/* Checkboxes — light (the rest is shared with dark, above) */
+.theme-light .task-list-item-checkbox { border-color: rgba(0,0,0,0.25) !important; }
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PROPERTIES — VISIBILITY CONTROL
+   Hide globally by default; shown when Style Settings toggle is on.
+   Always hidden on .dashboard notes regardless of toggle.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Written as "hide unless body.gg-show-properties" rather than hide-then-
+   force-block, so that with the toggle on Obsidian's own rules still decide
+   (no empty Properties box on notes without frontmatter, none inside
+   embeds). Two surfaces are exempt because the property editor is their
+   whole content: the core File properties sidebar view and the Bases
+   new-item popover. */
+body:not(.gg-show-properties) .metadata-container:not(
+    .workspace-leaf-content[data-type="file-properties"] *,
+    .bases-new-item-popover *) {
+  display: none !important;
+}
+
+/* Dashboard always hides properties and inline title */
+.dashboard .metadata-container,
+.dashboard .inline-title,
+.main-splash .metadata-container,
+.main-splash .inline-title {
+  display: none !important;
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DASHBOARD — Overlay layout (from overlay-content.css)
+   cssclass: dashboard (documented) or main-splash (what Main.md actually
+   uses — global-loader's JS injection gate has accepted both aliases since
+   the plugin-duplication consolidation, but this CSS only ever matched
+   "dashboard", so Main's splash rendered completely unstyled by this overlay
+   system. main-splash added alongside every selector below to close that gap.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.dashboard.markdown-preview-view,
+.main-splash.markdown-preview-view {
+  position:   relative;
+  width:      100% !important;
+  max-width:  100% !important;
+  overflow:   visible !important;
+  /* height:auto/min-height/padding:0 were tried here once before (pre-
+     2026-07-03) on the theory that this element's own height+padding was the
+     dead-space source below the banner. DevTools at the time confirmed those
+     properties took effect, but the visible gap didn't move — BUT that test
+     predates .splash-container being nested inside .markdown-reading-view at
+     all (see global-loader's _injectSplash for that history). Back then
+     .splash-container was still a sibling of containerEl, entirely outside
+     .view-content, so its position had zero relationship to this element's
+     box size — of course shrinking this element didn't move something that
+     wasn't even flow-adjacent to it. That's no longer true: on-device
+     measurement (2026-07-03, via getBoundingClientRect on both elements)
+     confirmed .splash-container's top exactly equals this element's
+     top + height (i.e. plain normal-flow stacking, real siblings inside
+     .markdown-reading-view now), and this element's own computed height
+     (~525px) measured far larger than its actual content need (~263-350px,
+     matching .markdown-preview-sizer, which is position:absolute and so
+     shouldn't be inflating this element's auto height at all — the 525px
+     comes from some Obsidian-core or plugin stylesheet rule not yet
+     identified). height:auto retried below on that basis: collapsing this
+     element to its real content height pulls .splash-container up to start
+     right after the banner instead of ~262px later, since they're genuine
+     flow-siblings this time. Confirmed on-device (2026-07-03) that this
+     fixed the gap. .markdown-preview-sizer's own position:absolute means the
+     banner itself (already absolutely positioned per pexels-banner's own
+     CSS, z-index:-1) isn't clipped or
+     hidden by this — verify overflow:visible above still holds true. */
+  height:     auto !important;
+  min-height: 0    !important;
+}
+
+.dashboard .markdown-preview-section,
+.main-splash .markdown-preview-section {
+  width:     100% !important;
+  max-width: 100% !important;
+}
+
+.dashboard .markdown-preview-sizer,
+.main-splash .markdown-preview-sizer {
+  position:       absolute !important;
+  top:            0 !important;
+  left:           0 !important;
+  right:          0 !important;
+  width:          100% !important;
+  /* z-index kept below view-header (z:51) so header actions receive taps */
+  z-index:        2 !important;
+  max-width:      100% !important;
+  overflow:       visible !important;
+  /* Container itself passes through — only explicit interactive children capture */
+  pointer-events: none !important;
+}
+
+/* .splash-container itself is deliberately NOT styled here: it's appended
+   inside .markdown-reading-view specifically (a child of .view-content) —
+   see global-loader's _injectSplash for why that's hardcoded rather than
+   picked dynamically off data-mode (a dynamic version was tried: it made
+   splash-container visible in source mode too, which it isn't supposed to
+   be, and separately broke the day/night banner's own mode-swap detection).
+   Hardcoding to .markdown-reading-view means Obsidian's own display:none/
+   block toggle on that element does the reading-vs-source show/hide for
+   free. It's gone through several earlier placements: originally a sibling
+   of .view-content itself (appended to containerEl — an actual containment
+   bug, splash entirely outside .view-content), then a direct child of
+   .view-content (a sibling of the mode-views), then briefly re-picked
+   dynamically between the two mode-views — this comment previously
+   described the first of those. It's still outside .markdown-preview-view's
+   own descendant tree — "dashboard"/"main-splash" lands on that element, not
+   on its .markdown-reading-view parent — so a ".dashboard .splash-container"
+   descendant selector still could never match it. It renders as a plain
+   in-flow block (position:relative, set inline in renderSplashScreen() in
+   main.js). The pre-existing "known cosmetic gap" (splash rendering ~262px
+   below the banner instead of overlaid on/immediately after it) reproduced
+   at this placement as of 2026-07-03, traced via getBoundingClientRect
+   measurements to .markdown-preview-view.main-splash's own oversized
+   computed height (~525px vs. ~263-350px of actual content) — see that
+   selector's own comment above for the fix (height:auto/min-height:0),
+   which does NOT touch .splash-container's own position:relative/in-flow
+   scheme at all. Confirmed on-device (2026-07-03) that this resolved the
+   gap. An earlier, different (and riskier) approach — making
+   .splash-container itself position:absolute — was tried and reverted
+   previously: it broke leaf/tab confinement (the splash bled into whichever
+   note was actually active) and took the content out of the scrollable flow
+   on mobile. That approach was NOT needed here; the height:auto fix above
+   was sufficient and doesn't carry that risk. */
+
+/* Previously a dead rule (same ancestor/self selector bug as the block
+   above), so nothing depended on it firing. Now that the selector bug is
+   fixed, re-enabling this as originally written breaks the banner: it
+   targets .markdown-preview-sizer (the direct child div here), which is
+   position:absolute with no explicit height, so it auto-sizes to its own
+   in-flow content only (the absolutely-positioned banner contributes
+   nothing to that). overflow-y:auto then clips the sizer to that near-zero
+   auto-height and adds a scrollbar to reveal the rest of the banner —
+   confirmed on-device as a split banner + scrollbar. The sizer's own
+   overflow:visible !important (above) is what banner rendering actually
+   needs; removed rather than re-scoped since no other note's behavior
+   relied on this ever firing. */
+
+/* .main-splash intentionally excluded below (was included until
+   2026-07-03): for Main.md this sizer is always content-empty (the real
+   splash content lives in .splash-container, a sibling OUTSIDE
+   .markdown-preview-view entirely — see that selector's comment above), and
+   this padding-top has zero effect on where .splash-container renders, so
+   it was dead weight for that case. Banner clearance for .splash-container
+   is now handled by updateBannerClearance() in global-loader/main.js /
+   splash-screen.js, which measures the live banner rect instead of a
+   hardcoded px value — keeping this rule on .main-splash too would just be
+   a second, uncoordinated spacing mechanism with no visible effect of its
+   own, not an actual fix layered on top of the JS one. Left in place for
+   plain .dashboard notes, whose sizer can have real content. */
+/* Wide value is the default and the narrow query overrides it, so a
+   fractional viewport width between 767px and 768px still gets a value. */
+.dashboard .markdown-preview-sizer { padding-top: 64px !important; }
+@media (max-width: 767px) {
+  .dashboard .markdown-preview-sizer { padding-top: 132px !important; }
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   TASK LANDING — Inline creation area (from task-styling.css)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.oc-create-inline {
+  margin:           20px 0;
+  padding:          16px;
+  background-color: var(--background-secondary-alt);
+  border:           1px solid var(--interactive-accent);
+  border-radius:    12px;
+  display:          flex;
+  align-items:      center;
+  gap:              10px;
+  box-shadow:       0 0 var(--gg-neon-glow-strength)
+                    color-mix(in srgb, var(--interactive-accent) 30%, transparent);
+}
+
+.oc-create-inline input[type="text"] {
+  flex-grow:  1;
+  border:     1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color:      var(--text-normal);
+}
+
+.oc-create-inline button {
+  background-color: var(--interactive-accent);
+  color:            var(--text-on-accent);
+  font-weight:      600;
+  cursor:           pointer;
+  transition:       transform 0.1s ease;
+}
+
+.oc-create-inline button:hover  { filter: brightness(1.1); }
+.oc-create-inline button:active { transform: scale(0.95); }
+
+.oc-creation-status {
+  font-size: 0.85em;
+  color:     var(--text-muted);
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   NEON DASHBOARD — Grid + cards (from neon-dashboard.css, ported to vars)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.neon-dashboard-container {
+  display:               grid;
+  grid-template-columns: 1fr 1.5fr 1fr;
+  gap:                   20px;
+  padding:               20px;
+  background-color:      var(--background-primary);
+}
+
+.neon-card {
+  border:        1px solid var(--interactive-accent);
+  border-radius: 10px;
+  padding:       15px;
+  box-shadow:    0 0 var(--gg-neon-glow-strength)
+                 color-mix(in srgb, var(--interactive-accent) 30%, transparent);
+}
+
+.neon-glow {
+  text-shadow: 0 0 5px var(--interactive-accent);
+}
+
+.neon-terminal {
+  background:  var(--gg-terminal-bg);
+  color:       var(--gg-terminal-fg);
+  font-family: var(--font-monospace);
+  padding:     10px;
+  border-radius: 5px;
+  border:      1px solid color-mix(in srgb, var(--gg-terminal-fg) 30%, transparent);
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PRESETS
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Each preset paints both modes (2026-11-16, palettes board); Obsidian's own light/dark switch picks which.
+   Accents are also set on :root, because the plugin reads --gg-day-accent / --gg-night-accent from the root
+   element, not body. body.gg-preset-X.theme-Y outranks .theme-dark / .theme-light.
+   Previous values: old/theme.css.bak.20261116_palettes. */
+
+/* Neon · dark */
+:root:has(body.gg-preset-neon.theme-dark),
+:root:has(body.theme-dark:not([class*="gg-preset-"])) { --gg-day-accent: #d9c95e; --gg-night-accent: #7088e8; }
+/* Without Style Settings no preset class is set: Neon is the fallback. */
+body.gg-preset-neon.theme-dark,
+body.theme-dark:not([class*="gg-preset-"]) {
+  --gg-canvas-bg:       #0e0d17;
+  --gg-panel-opacity:   0.55;
+  --gg-panel-bg:        rgba(8, 7, 18, var(--gg-panel-opacity));
+  --gg-tint-color:      #0d0d1a;
+  --gg-tint-opacity:    0.25;
+  --gg-border-opacity:  0.18;
+  --gg-blur:            20px;
+  --text-normal:        #e0dff8;
+  --text-muted:         #8d8ba3;
+  --text-faint:         #5d5b75;
+}
+
+/* Neon · light */
+:root:has(body.gg-preset-neon.theme-light),
+:root:has(body.theme-light:not([class*="gg-preset-"])) { --gg-day-accent: #a85500; --gg-night-accent: #3d55c9; }
+body.gg-preset-neon.theme-light,
+body.theme-light:not([class*="gg-preset-"]) {
+  --gg-canvas-bg:       #f4f4f8;
+  --gg-panel-opacity:   0.55;
+  --gg-panel-bg:        rgba(230, 228, 242, var(--gg-panel-opacity));
+  --gg-tint-color:      #f0eeff;
+  --gg-tint-opacity:    0.4;
+  --gg-border-opacity:  0.12;
+  --gg-blur:            20px;
+  --text-normal:        #1a1928;
+  --text-muted:         #55536b;
+  --text-faint:         #8a88a0;
+  --text-on-accent:     #ffffff;  /* light-mode accents are deep; white reads on every one */
+}
+
+/* Muted · dark */
+:root:has(body.gg-preset-muted.theme-dark) { --gg-day-accent: #b6c0d4; --gg-night-accent: #8796c2; }
+body.gg-preset-muted.theme-dark {
+  --gg-canvas-bg:       #101219;
+  --gg-panel-opacity:   0.6;
+  --gg-panel-bg:        rgba(11, 13, 19, var(--gg-panel-opacity));
+  --gg-tint-color:      #0a0c14;
+  --gg-tint-opacity:    0.35;
+  --gg-border-opacity:  0.12;
+  --gg-blur:            20px;
+  --text-normal:        #d5d9e3;
+  --text-muted:         #8a90a0;
+  --text-faint:         #5b6070;
+}
+
+/* Muted · light */
+:root:has(body.gg-preset-muted.theme-light) { --gg-day-accent: #56607a; --gg-night-accent: #47578f; }
+body.gg-preset-muted.theme-light {
+  --gg-canvas-bg:       #eef0f4;
+  --gg-panel-opacity:   0.6;
+  --gg-panel-bg:        rgba(226, 229, 236, var(--gg-panel-opacity));
+  --gg-tint-color:      #e8ebf2;
+  --gg-tint-opacity:    0.35;
+  --gg-border-opacity:  0.1;
+  --gg-blur:            20px;
+  --text-normal:        #1f232c;
+  --text-muted:         #5a6070;
+  --text-faint:         #8d93a3;
+  --text-on-accent:     #ffffff;  /* light-mode accents are deep; white reads on every one */
+}
+
+/* Pastel · dark */
+:root:has(body.gg-preset-pastel.theme-dark) { --gg-day-accent: #e6c79f; --gg-night-accent: #b9a0ea; }
+body.gg-preset-pastel.theme-dark {
+  --gg-canvas-bg:       #16121c;
+  --gg-panel-opacity:   0.55;
+  --gg-panel-bg:        rgba(18, 14, 24, var(--gg-panel-opacity));
+  --gg-tint-color:      #2a2036;
+  --gg-tint-opacity:    0.3;
+  --gg-border-opacity:  0.14;
+  --gg-blur:            20px;
+  --text-normal:        #efe6f6;
+  --text-muted:         #a497b3;
+  --text-faint:         #6c6079;
+}
+
+/* Pastel · light */
+:root:has(body.gg-preset-pastel.theme-light) { --gg-day-accent: #8c5f2a; --gg-night-accent: #7650b0; }
+body.gg-preset-pastel.theme-light {
+  --gg-canvas-bg:       #f8f4fb;
+  --gg-panel-opacity:   0.5;
+  --gg-panel-bg:        rgba(239, 232, 245, var(--gg-panel-opacity));
+  --gg-tint-color:      #f8f2ff;
+  --gg-tint-opacity:    0.45;
+  --gg-border-opacity:  0.1;
+  --gg-blur:            20px;
+  --text-normal:        #2b2335;
+  --text-muted:         #6a5e78;
+  --text-faint:         #a294b0;
+  --text-on-accent:     #ffffff;  /* light-mode accents are deep; white reads on every one */
+}
+
+/* Clean · dark */
+:root:has(body.gg-preset-clean.theme-dark) { --gg-day-accent: #6aaeff; --gg-night-accent: #8a96ff; }
+body.gg-preset-clean.theme-dark {
+  --gg-canvas-bg:       #0b0f16;
+  --gg-panel-opacity:   0.6;
+  --gg-panel-bg:        rgba(10, 14, 20, var(--gg-panel-opacity));
+  --gg-tint-color:      #0b0f16;
+  --gg-tint-opacity:    0.2;
+  --gg-border-opacity:  0.1;
+  --gg-blur:            14px;
+  --text-normal:        #e8edf4;
+  --text-muted:         #8b95a5;
+  --text-faint:         #566072;
+}
+
+/* Clean · light */
+:root:has(body.gg-preset-clean.theme-light) { --gg-day-accent: #1d6fd8; --gg-night-accent: #3a4fd0; }
+body.gg-preset-clean.theme-light {
+  --gg-canvas-bg:       #f6f8fb;
+  --gg-panel-opacity:   0.7;
+  --gg-panel-bg:        rgba(255, 255, 255, var(--gg-panel-opacity));
+  --gg-tint-color:      #f4f5ff;
+  --gg-tint-opacity:    0.5;
+  --gg-border-opacity:  0.08;
+  --gg-blur:            14px;
+  --text-normal:        #111827;
+  --text-muted:         #4b5565;
+  --text-faint:         #8a93a3;
+  --text-on-accent:     #ffffff;  /* light-mode accents are deep; white reads on every one */
+}
+
+
+/* The glass panels are see-through, and behind them is the window background (--background-primary, Obsidian's
+   neutral grey by default). Give it the preset's canvas, so panels and the note sit over the same colour; on
+   Muted and Clean the grey read as a lighter band beside a navy note (b1u 2026-11-16). */
+body.theme-dark,
+body.theme-light {
+  --background-primary: var(--gg-canvas-bg);
+}
+
+/* Obsidian fakes the active tab's curved feet with two 20px squares (::before/::after) whose box-shadow paints
+   the tab colour around a rounded hole. That only works with an opaque tab colour: Glass's tab is translucent
+   white, so the squares and their 1px outline showed at both ends (b1u 2026-11-17). The tab keeps its own shape. */
+.workspace .mod-root .workspace-tab-header.is-active::before,
+.workspace .mod-root .workspace-tab-header.is-active::after {
+  display: none;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   ANIMATIONS
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@keyframes gg-modal-in {
+  from { opacity: 0; transform: scale(0.96) translateY(8px); }
+  to   { opacity: 1; transform: scale(1)    translateY(0);   }
+}
+
+@keyframes gg-note-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0);   }
+}
+
+body.gg-animate-modals .modal {
+  animation: gg-modal-in var(--gg-anim-base) cubic-bezier(0.2, 0, 0, 1) forwards;
+}
+
+body.gg-animate-notes
+  .workspace-split.mod-root
+  .workspace-leaf-content[data-type="markdown"]
+  > .view-content > .markdown-reading-view,
+body.gg-animate-notes
+  .workspace-split.mod-root
+  .workspace-leaf-content[data-type="markdown"]
+  > .view-content > .markdown-source-view {
+  animation: gg-note-in var(--gg-anim-base) cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+body.gg-no-animation *,
+body.gg-no-animation *::before,
+body.gg-no-animation *::after {
+  animation:  none !important;
+  transition: none !important;
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   MISC
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+body.gg-hide-canvas-dots svg.canvas-background { display: none; }
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   FALLBACK — no backdrop-filter support
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@supports not (backdrop-filter: blur(1px)) {
+
+  .theme-dark .workspace-split.mod-horizontal.mod-sidedock.mod-left-split,
+  .theme-dark .workspace-split.mod-horizontal.mod-sidedock.mod-right-split,
+  .theme-dark .workspace-ribbon,
+  .theme-dark .status-bar,
+  .theme-dark .modal-container .modal,
+  .theme-dark .prompt,
+  .theme-dark .suggestion-container,
+  .theme-dark .menu,
+  .theme-dark .popover,
+  .theme-dark .workspace-drawer {
+    background: rgba(10, 9, 22, 0.92) !important;
+  }
+
+  .theme-light .workspace-split.mod-horizontal.mod-sidedock.mod-left-split,
+  .theme-light .workspace-split.mod-horizontal.mod-sidedock.mod-right-split,
+  .theme-light .workspace-ribbon,
+  .theme-light .status-bar,
+  .theme-light .modal-container .modal,
+  .theme-light .prompt,
+  .theme-light .suggestion-container,
+  .theme-light .menu,
+  .theme-light .popover,
+  .theme-light .workspace-drawer {
+    background: rgba(235, 234, 245, 0.94) !important;
+  }
+
+  /* Suppress tint pseudo-elements over solid fallback */
+  .theme-dark .workspace-split.mod-horizontal.mod-sidedock.mod-left-split::before,
+  .theme-dark .workspace-split.mod-horizontal.mod-sidedock.mod-right-split::before,
+  .theme-dark .workspace-ribbon::before,
+  .theme-dark .status-bar::before,
+  .theme-dark .modal-container .modal::before,
+  .theme-dark .prompt::before,
+  .theme-dark .suggestion-container::before,
+  .theme-dark .menu::before,
+  .theme-dark .popover::before,
+  .theme-dark .workspace-drawer::before,
+  .theme-light .workspace-split.mod-horizontal.mod-sidedock.mod-left-split::before,
+  .theme-light .workspace-split.mod-horizontal.mod-sidedock.mod-right-split::before,
+  .theme-light .workspace-ribbon::before,
+  .theme-light .status-bar::before,
+  .theme-light .modal-container .modal::before,
+  .theme-light .prompt::before,
+  .theme-light .suggestion-container::before,
+  .theme-light .menu::before,
+  .theme-light .popover::before,
+  .theme-light .workspace-drawer::before {
+    display: none !important;
+  }
+
+  /* .toolbar-bar / .toolbar-bar--mobile / .toolbar-fm-popup live in
+     .obsidian/snippets/toolbar.css, added after this fallback block
+     originally existed, and were never wired into it — so on a platform
+     that doesn't actually support backdrop-filter (a real possibility on
+     some mobile WebViews; reported 2026-07-04 as the mobile pill showing
+     no visible translucency against the native .mobile-navbar despite
+     both sharing the same background value), those three surfaces would
+     silently lose their blur with no compensating bump, leaving only their
+     own comparatively low opacity — reading as flat, slightly-tinted boxes
+     rather than glass. Same 0.92/0.94 bump as the rest of this block. */
+  .theme-dark  .toolbar-bar,
+  .theme-dark  .toolbar-bar--mobile,
+  .theme-dark  .toolbar-fm-popup {
+    background: rgba(10, 9, 22, 0.92) !important;
+  }
+  .theme-light .toolbar-bar,
+  .theme-light .toolbar-bar--mobile,
+  .theme-light .toolbar-fm-popup {
+    background: rgba(235, 234, 245, 0.94) !important;
+  }
+
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   BUG FIXES (Merged from glass-bug-fixes.css)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Fix 1 & 2: Ribbon positioning & tint ───────────────────────────────
+   The workspace-ribbon is styled with a layered background directly,
+   eliminating the ::before tint pseudo and the need for position:relative,
+   which restores default stacking and resolves toggle button misplacement. */
+.theme-dark  .workspace-ribbon,
+.theme-light .workspace-ribbon {
+  position: static !important;
+}
+.theme-dark  .workspace-ribbon::before,
+.theme-light .workspace-ribbon::before {
+  display: none !important;
+}
+
+/* ── Fix 1: Tint pseudo must stay below interactive elements ─────────────
+   The tint ::before now sits at z-index -1 (see "Tint overlay" above),
+   which puts it under every child on its own. The lifts below date from
+   when it sat at z-index 0; they are kept because other rules have since
+   come to depend on these elements being positioned.                     */
+.theme-dark  .status-bar,
+.theme-light .status-bar {
+  position: relative;
+}
+
+/* Clickable children of glass containers, lifted above the old z-index:0 tint */
+.workspace-split.mod-horizontal.mod-sidedock .nav-header,
+.workspace-split.mod-horizontal.mod-sidedock .nav-buttons-container,
+.workspace-split.mod-horizontal.mod-sidedock .workspace-tab-header-container,
+.workspace-split.mod-horizontal.mod-sidedock .workspace-leaf-content,
+.workspace-split.mod-horizontal.mod-sidedock .clickable-icon:not(.input-right-decorator),
+.workspace-split.mod-horizontal.mod-sidedock .view-action,
+.workspace-split.mod-horizontal.mod-sidedock .nav-action-button,
+.modal-container .modal .modal-content,
+.modal-container .modal .modal-nav,
+.prompt .prompt-input-container,
+.prompt .prompt-results,
+.menu .menu-item,
+.suggestion-container .suggestion-item {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Fix 1: view-header actions must clear toolbar bar z-index ───────────
+   toolbar-bar is z-index:50. view-header sits above in Obsidian's normal
+   layout but can be clipped when the toolbar shifts position context.    */
+.view-header {
+  position: relative;
+  z-index: 51 !important;
+}
+
+.view-header .view-actions,
+.view-header .clickable-icon,
+.view-header .view-action {
+  position: relative;
+  z-index: 52 !important;
+  pointer-events: all !important;
+}
+
+/* chevron-down (inline fold handles inside text content) */
+.svg-icon.lucide-chevron-down {
+  position: relative;
+  z-index: 2;
+  pointer-events: all !important;
+}
+
+/* ── Fix 3: Unstyled workspace-leaf and tab-container inside sidedocks ───
+   These receive Obsidian's default (opaque) background unless explicitly
+   cleared. They are children of the glass sidedock container so should
+   be transparent.                                                         */
+.workspace-split.mod-horizontal.mod-sidedock .workspace-leaf,
+.workspace-split.mod-horizontal.mod-sidedock .workspace-tab-container,
+.workspace-split.mod-horizontal.mod-sidedock .workspace-leaf-content,
+.workspace-split.mod-horizontal.mod-sidedock .view-content {
+  background:              transparent !important;
+  backdrop-filter:         none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Right-split workspace-leaf (outlined above as unstyled) */
+.workspace-split.mod-horizontal.mod-sidedock.mod-right-split .workspace-leaf {
+  background: transparent !important;
+}
+
+/* Left-split tab container */
+.workspace-split.mod-horizontal.mod-sidedock.mod-left-split .workspace-tab-container {
+  background: transparent !important;
+}
+
+/* ── Secondary palette — unthemed surfaces ──────────────────────────────── */
+
+/* view-header: transparent, per product decision — not chrome, not canvas.
+   (2026-07-04: briefly changed to a solid rgb(22,22,27)/rgb(250,250,252)
+   in an attempt to match .toolbar-bar's composited color on bannerless
+   desktop notes — reverted same day. It made no visible difference to the
+   desktop seam it targeted, and broke the intended transparency on
+   mobile, where .view-header sits over the banner image and needs to stay
+   see-through rather than painting a solid band across it.) */
+.theme-dark .workspace-split.mod-vertical.mod-root .view-header {
+  background: transparent !important;
+}
+
+.theme-light .workspace-split.mod-vertical.mod-root .view-header {
+  background: transparent !important;
+  border-bottom: 1px solid rgba(0, 0, 0, calc(var(--gg-border-opacity) * 0.6));
+}
+
+/* vault profile strip */
+.theme-dark .workspace-sidedock-vault-profile {
+  background: rgba(8, 7, 18, 0.55) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, var(--gg-border-opacity));
+}
+.theme-light .workspace-sidedock-vault-profile {
+  background: rgba(230, 228, 242, 0.55) !important;
+  border-bottom: 1px solid rgba(0, 0, 0, var(--gg-border-opacity));
+}
+
+/* resize handles */
+.theme-dark  .workspace-leaf-resize-handle { background: rgba(255, 255, 255, 0.04) !important; }
+.theme-light .workspace-leaf-resize-handle { background: rgba(0, 0, 0, 0.04) !important; }
+
+/* graph controls panel */
+.theme-dark .graph-controls:not(.is-close) {
+  background: rgba(8, 7, 18, 0.75) !important;
+  backdrop-filter: blur(var(--gg-blur)) !important;
+  -webkit-backdrop-filter: blur(var(--gg-blur)) !important;
+  border: 1px solid rgba(255, 255, 255, var(--gg-border-opacity));
+  border-radius: 8px;
+}
+.theme-light .graph-controls:not(.is-close) {
+  background: rgba(230, 228, 242, 0.75) !important;
+  backdrop-filter: blur(var(--gg-blur)) !important;
+  -webkit-backdrop-filter: blur(var(--gg-blur)) !important;
+  border: 1px solid rgba(0, 0, 0, var(--gg-border-opacity));
+  border-radius: 8px;
+}
+
+/* Settings modal sidebar and layout */
+.theme-dark  .vertical-tab-header { background: transparent !important; }
+.theme-light .vertical-tab-header { background: transparent !important; }
+.theme-dark  .vertical-tab-container { background: transparent !important; }
+.theme-light .vertical-tab-container { background: transparent !important; }
+
+/* vertical-tab-content-container (Settings modal main content) */
+
+/* Note panes sit on the theme ground, not Obsidian's grey --background-primary,
+   so the header, toolbar and note body read as one surface. */
+.theme-dark  .workspace-split.mod-vertical.mod-root .workspace-leaf { background-color: var(--gg-canvas-bg); }
+.theme-light .workspace-split.mod-vertical.mod-root .workspace-leaf { background-color: var(--gg-canvas-bg); }
+
+/* note view-content — darker than canvas, lighter than glass panels */
+.theme-dark  .workspace-split.mod-vertical.mod-root .view-content {
+  background: color-mix(in srgb, var(--gg-canvas-bg) 50%, transparent) !important;
+}
+.theme-light .workspace-split.mod-vertical.mod-root .view-content {
+  background: color-mix(in srgb, var(--gg-canvas-bg) 50%, transparent) !important;
+}
+
+/* mobile-navbar — theme-aware, no backdrop bleed */
+.theme-dark .mobile-navbar {
+  background: rgba(8, 7, 18, 0.85) !important;
+  border-top: 1px solid rgba(255, 255, 255, var(--gg-border-opacity));
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.theme-light .mobile-navbar {
+  background: rgba(230, 228, 242, 0.90) !important;
+  border-top: 1px solid rgba(0, 0, 0, var(--gg-border-opacity));
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Ribbon: Obsidian 1.15 names it .workspace-ribbon.mod-primary; the old
+   .workspace-ribbon.mod-left rules matched nothing and were removed
+   (border, flex reset, frameless padding). Only the toggle rule is live. */
+/* Pull the toggle button back into the normal document flow */
+.sidebar-toggle-button.mod-left {
+    position: static !important; /* Forces it to respect other elements */
+    margin: 0 0 12px 0 !important; /* Adds space underneath the toggle button */
+    padding: 8px 0px 7px !important;
+    z-index: 55 !important;
+}
+
+/* Desktop: the ribbon runs to the window's top edge, so the corner above it
+   is the ribbon's own colour instead of the bare body, and the collapse
+   button sits in that corner (the ribbon is position:static, so the button
+   resolves against .app-container at 0,0). */
+body:not(.is-mobile) .workspace-ribbon.side-dock-ribbon.mod-primary {
+    margin-top: 0 !important;
+    padding-top: calc(var(--header-height) + 8px) !important;
+}
+body:not(.is-mobile) .sidebar-toggle-button.mod-left {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    margin: 0 !important;
+    -webkit-app-region: no-drag;
+}
+
+/* Window controls: no grey slab; whatever sits beneath shows through */
+body:not(.is-mobile) .titlebar-button-container {
+    background: transparent !important;
+}
+
+/* ── Settings Content Container Harmonization ── */
+.theme-dark .vertical-tab-content-container {
+  background: rgba(8, 7, 18, 0.95) !important; /* Solidifies the dark panel base */
+}
+
+.theme-light .vertical-tab-content-container {
+  background: rgba(230, 228, 242, 0.96) !important;
+}
+
+/* Ensure child forms read against the updated solid panel layer */
+.theme-dark .vertical-tab-content-container .setting-item {
+  border-bottom: 1px solid rgba(255, 255, 255, var(--gg-border-opacity)) !important;
+}
+
+.vertical-tab-content-container {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ── Graph Controls Floating Panel Layout Fix ── */
+.theme-dark div.graph-controls,
+.theme-light div.graph-controls {
+  position: absolute !important;
+  top: 15px !important;
+  right: 15px !important;
+  z-index: 20 !important;
+}
+
+/* Open state styles: glass floating card size & padding layout */
+.theme-dark div.graph-controls:not(.is-close),
+.theme-light div.graph-controls:not(.is-close) {
+  display: flex !important;
+  flex-direction: column !important;
+  padding: 12px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  height: auto !important;
+  /* Relative to the graph pane, not the window: 85vh overran any pane
+     shorter than the window (split panes, the sidebar local graph) and the
+     lower controls were clipped with no way to scroll to them. 30px is the
+     15px top offset above plus the same gap at the bottom. */
+  max-height: calc(100% - 30px) !important;
+  width: 250px !important;
+}
+
+/* Closed state reset: transparent, borderless, compact bounds */
+.theme-dark div.graph-controls.is-close,
+.theme-light div.graph-controls.is-close {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 0 !important;
+  width: auto !important;
+  height: auto !important;
+}
+
+/* Buttons style/hover theme integration */
+.theme-dark .graph-controls .clickable-icon.graph-controls-button,
+.theme-light .graph-controls .clickable-icon.graph-controls-button {
+  color: var(--text-muted) !important;
+  border-radius: 4px !important;
+}
+
+.theme-dark .graph-controls .clickable-icon.graph-controls-button:hover,
+.theme-light .graph-controls .clickable-icon.graph-controls-button:hover {
+  background: var(--background-modifier-hover) !important;
+  color: var(--text-normal) !important;
+}
+
+/* Absolute positioning of open buttons to align horizontally on the right of the "Filters" section */
+.theme-dark .graph-controls:not(.is-close) > .clickable-icon.graph-controls-button,
+.theme-light .graph-controls:not(.is-close) > .clickable-icon.graph-controls-button {
+  position: absolute !important;
+  top: 15px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 24px !important;
+  height: 24px !important;
+  padding: 0 !important;
+  z-index: 100 !important;
+}
+
+.theme-dark .graph-controls:not(.is-close) > .clickable-icon.graph-controls-button.mod-close,
+.theme-light .graph-controls:not(.is-close) > .clickable-icon.graph-controls-button.mod-close {
+  right: 12px !important;
+}
+
+.theme-dark .graph-controls:not(.is-close) > .clickable-icon.graph-controls-button.mod-reset,
+.theme-light .graph-controls:not(.is-close) > .clickable-icon.graph-controls-button.mod-reset {
+  right: 44px !important;
+}
+
+/* Completely hide open and animate buttons when controls are already open */
+.graph-controls:not(.is-close) > .clickable-icon.graph-controls-button.mod-open,
+.graph-controls:not(.is-close) > .clickable-icon.graph-controls-button.mod-animate {
+  display: none !important;
+}
+
+/* Ensure clean display structure for tree item sections */
+.theme-dark .graph-controls:not(.is-close) > .tree-item.graph-control-section,
+.theme-light .graph-controls:not(.is-close) > .tree-item.graph-control-section {
+  display: block !important;
+  width: 100% !important;
+  margin: 4px 0 0 0 !important;
+}
+

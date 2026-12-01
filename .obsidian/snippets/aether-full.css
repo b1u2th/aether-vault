@@ -1,0 +1,124 @@
+/* ============================================================
+   AETHER FULL  (cssclass "aether-full")
+   Full-width notes for JSX / app-style pages: Æther Command, the Content Dashboard, Overview, plus the splash
+   and calendar (global-loader adds the same class there). Obsidian puts `cssclasses` on .markdown-preview-view
+   (reading) and .markdown-source-view (live preview), so every rule hangs off one of those.
+   ============================================================ */
+
+/* ── 1. No readable-line-width cap, no side padding (reading + live preview, desktop + mobile) ── */
+.markdown-preview-view.aether-full,
+.markdown-source-view.aether-full {
+  --file-line-width: 100%;
+  --line-width: 100%;
+  --max-width: 100%;
+  --file-margins: var(--size-4-2, 8px) 0;
+}
+.markdown-preview-view.aether-full {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+.markdown-preview-view.aether-full .markdown-preview-sizer,
+.markdown-source-view.aether-full .cm-sizer,
+.markdown-source-view.aether-full .cm-contentContainer,
+.markdown-source-view.aether-full .cm-content,
+.markdown-source-view.aether-full .cm-line,
+.markdown-source-view.aether-full .cm-embed-block {
+  max-width: none !important;
+  width: 100% !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+.markdown-preview-view.aether-full .markdown-preview-sizer,
+.markdown-source-view.aether-full .cm-scroller,
+.markdown-source-view.aether-full .cm-sizer {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+/* ── 2. Datacore / Dataview roots stretch to the pane ── */
+.aether-full .block-language-datacorejsx,
+.aether-full .block-language-datacorets,
+.aether-full .block-language-datacoretsx,
+.aether-full .block-language-datacorejs,
+.aether-full .block-language-dataviewjs,
+.aether-full .block-language-datacorejsx > *,
+.aether-full .block-language-datacorejs > *,
+.aether-full .block-language-dataviewjs > *,
+.aether-full .datacore-loading-boundary,
+.aether-full .cm-preview-code-block {
+  width: 100% !important;
+  max-width: none !important;
+  box-sizing: border-box;
+}
+/* Live preview wraps rendered blocks in an embed with its own inset and hover border. */
+.markdown-source-view.aether-full .cm-embed-block.cm-preview-code-block {
+  padding: 0 !important;
+}
+
+/* ── 3. Phones: a thin gutter so card borders don't sit on the rounded screen edge, nothing wider than the pane ── */
+@media (max-width: 767px) {
+  .aether-full .block-language-datacorejsx,
+  .aether-full .block-language-datacorejs,
+  .aether-full .block-language-dataviewjs {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+    overflow-x: clip;
+  }
+  /* Command: the dashboard draws its own header, so drop the note title and the intro callout on phones too
+     (toolbar.css does this for desktop only). */
+  .workspace-leaf-content:has(.aether-command.aether-full) .inline-title,
+  .workspace-leaf-content:has(.aether-command.aether-full) .markdown-preview-sizer > div:has(> .callout[data-callout="info"]) {
+    display: none !important;
+  }
+}
+
+/* ============================================================
+   ÆTHER COMMAND — phone layout (.aether-cmd-mobile is set by the JSX below 640 px of dashboard width)
+   The JSX styles inline, and inline sizes can only be lifted from a stylesheet with !important. The attribute
+   selectors below match the serialised inline style (Preact writes "font-size: 9px"), which raises the
+   desktop-sized micro type across ~30 cards without threading a size scale through every component.
+   ============================================================ */
+.aether-cmd-mobile {
+  overflow-x: clip;        /* clip, not hidden: hidden would make a scroll box and break the sticky header/tab bar */
+  max-width: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+.aether-cmd-mobile main,
+.aether-cmd-mobile main > * { min-width: 0; max-width: 100%; }
+
+/* Text: nothing under ~10.5 px on a phone (inside the views; header and tab bar are sized in the JSX). */
+.aether-cmd-mobile main [style*="font-size: 7px"],
+.aether-cmd-mobile main [style*="font-size: 7.5px"] { font-size: 10px !important; }
+.aether-cmd-mobile main [style*="font-size: 8px"],
+.aether-cmd-mobile main [style*="font-size: 8.5px"] { font-size: 10.5px !important; }
+.aether-cmd-mobile main [style*="font-size: 9px"] { font-size: 11px !important; }
+.aether-cmd-mobile main [style*="font-size: 9.5px"],
+.aether-cmd-mobile main [style*="font-size: 10px"] { font-size: 11.5px !important; }
+.aether-cmd-mobile main [style*="font-size: 10.5px"],
+.aether-cmd-mobile main [style*="font-size: 11px"] { font-size: 12px !important; }
+.aether-cmd-mobile main [style*="font-size: 11.5px"],
+.aether-cmd-mobile main [style*="font-size: 12px"] { font-size: 13px !important; }
+
+/* Cards: the desktop 16×20 padding eats a sixth of a 360 px screen. */
+.aether-cmd-mobile main [style*="padding: 16px 20px"] { padding: 12px !important; }
+
+/* Tap targets: 44 px minimum for controls inside the views. */
+.aether-cmd-mobile main button { min-height: 44px; min-width: 44px; }
+.aether-cmd-mobile .aec-row { min-height: 44px; }
+/* 16 px stops iOS zooming the page when a field takes focus. */
+.aether-cmd-mobile input,
+.aether-cmd-mobile select,
+.aether-cmd-mobile textarea {
+  font-size: 16px !important;
+  min-height: 44px;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+.aether-cmd-mobile input:not([type="checkbox"]):not([type="radio"]) { min-width: 0 !important; }
+
+/* Tables keep their own sideways scroll; long words and ids wrap instead of widening the page. */
+.aether-cmd-mobile main td,
+.aether-cmd-mobile main th { white-space: nowrap; }
+.aether-cmd-mobile main div,
+.aether-cmd-mobile main span { overflow-wrap: break-word; }
+.aether-cmd-mobile svg { max-width: 100%; }

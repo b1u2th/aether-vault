@@ -1,0 +1,121 @@
+filters:
+  and:
+    - '!file.path.contains("Templates")'
+    - '!file.inFolder("System/LandingPages")'
+properties:
+  file.name:
+    displayName: Note
+  file.mtime:
+    displayName: Modified
+views:
+  - type: table
+    name: Capture
+    filters:
+      and:
+        - file.inFolder("Inbox")
+        - type == "capture"
+    order:
+      - file.name
+      - date
+      - file.mtime
+      - status
+    sort:
+      - property: date
+        direction: DESC
+      - property: file.mtime
+        direction: DESC
+  - type: table
+    name: Digest
+    filters:
+      and:
+        - file.inFolder("Inbox")
+        - type == "digest"
+    order:
+      - file.name
+      - date
+      - file.mtime
+      - status
+    sort:
+      - property: date
+        direction: DESC
+      - property: file.mtime
+        direction: DESC
+  - type: table
+    name: Evergreen
+    filters:
+      and:
+        - type == "evergreen"
+    order:
+      - file.name
+      - date
+      - file.mtime
+      - status
+    sort:
+      - property: date
+        direction: DESC
+      - property: file.mtime
+        direction: DESC
+  - type: table
+    name: Health
+    filters:
+      and:
+        - file.inFolder("Inbox")
+        - type == "health"
+    order:
+      - file.name
+      - date
+      - file.mtime
+      - status
+    sort:
+      - property: date
+        direction: DESC
+      - property: file.mtime
+        direction: DESC
+  - type: table
+    name: Journal
+    filters:
+      and:
+        - file.inFolder("Inbox")
+        - type == "journal"
+    order:
+      - file.name
+      - date
+      - file.mtime
+      - status
+    sort:
+      - property: date
+        direction: DESC
+      - property: file.mtime
+        direction: DESC
+  - type: table
+    name: Signal
+    filters:
+      and:
+        - file.inFolder("Inbox")
+        - type == "signal"
+    order:
+      - file.name
+      - date
+      - file.mtime
+      - status
+    sort:
+      - property: date
+        direction: DESC
+      - property: file.mtime
+        direction: DESC
+  - type: table
+    name: Study
+    filters:
+      and:
+        - file.inFolder("Inbox")
+        - type == "study"
+    order:
+      - file.name
+      - date
+      - file.mtime
+      - status
+    sort:
+      - property: date
+        direction: DESC
+      - property: file.mtime
+        direction: DESC

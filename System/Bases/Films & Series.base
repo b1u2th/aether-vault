@@ -1,0 +1,161 @@
+filters:
+  and:
+    - file.hasTag("film", "series")
+views:
+  - type: cards
+    name: In-Progress
+    filters:
+      or:
+        - file.hasTag("in-progress")
+    sort:
+      - property: file.mtime
+        direction: DESC
+    image: note.cover
+    imageFit: contain
+    imageAspectRatio: 1.5
+  - type: cards
+    name: Watched
+    filters:
+      and:
+        - watched == true
+    order:
+      - file.name
+    sort:
+      - property: rating
+        direction: DESC
+      - property: file.name
+        direction: ASC
+    image: note.cover
+    cardSize: 200
+    imageAspectRatio: 1.5
+    imageFit: contain
+  - type: cards
+    name: Unwatched
+    filters:
+      and:
+        - watched != true
+        - '!file.hasTag("in-progress")'
+    sort:
+      - property: file.ctime
+        direction: DESC
+    imageAspectRatio: 1.5
+    imageFit: contain
+    image: note.cover
+  - type: cards
+    name: All
+    filters:
+      and:
+        - '!file.hasTag("uncategorized")'
+    sort:
+      - property: file.name
+        direction: ASC
+    imageAspectRatio: 1.5
+    imageFit: contain
+    image: note.cover
+  - type: cards
+    name: Live Action
+    filters:
+      and:
+        - '!file.hasTag("animated")'
+    sort: []
+    imageAspectRatio: 1.5
+    imageFit: contain
+    image: note.cover
+  - type: cards
+    name: Animated
+    filters:
+      and:
+        - file.hasTag("animated")
+    sort:
+      - property: file.ctime
+        direction: DESC
+    imageAspectRatio: 1.5
+    imageFit: contain
+    image: note.cover
+  - type: cards
+    name: Uncategorized
+    filters:
+      or:
+        - file.hasTag("uncategorized")
+        - genre.isEmpty()
+        - note["date-released"].isEmpty()
+        - starring.isEmpty()
+    sort:
+      - property: file.name
+        direction: ASC
+    imageAspectRatio: 1.5
+    imageFit: contain
+    image: note.cover
+  - type: cards
+    name: ★★★★★
+    filters:
+      and:
+        - rating == "5"
+    sort: []
+    imageAspectRatio: 1.5
+    imageFit: contain
+    image: note.cover
+  - type: cards
+    name: ★★★★⯪
+    filters:
+      and:
+        - rating == 4.5
+    imageAspectRatio: 1.5
+    imageFit: contain
+    image: note.cover
+  - type: cards
+    name: ★★★★☆
+    filters:
+      and:
+        - rating == 4
+    imageAspectRatio: 1.5
+    imageFit: contain
+    image: note.cover
+  - type: cards
+    name: ★★★⯪☆
+    filters:
+      and:
+        - rating == 3.5
+    imageAspectRatio: 1.5
+    imageFit: contain
+    image: note.cover
+  - type: cards
+    name: ★★★☆☆
+    filters:
+      and:
+        - rating == 3
+    imageAspectRatio: 1.5
+    imageFit: contain
+    image: note.cover
+  - type: cards
+    name: ★★⯪☆☆
+    filters:
+      and:
+        - rating == 2.5
+    imageAspectRatio: 1.5
+    imageFit: contain
+    image: note.cover
+  - type: cards
+    name: ★★☆☆☆
+    filters:
+      and:
+        - rating == 2
+    imageAspectRatio: 1.5
+    imageFit: contain
+    image: note.cover
+  - type: cards
+    name: ★⯪☆☆☆
+    filters:
+      and:
+        - rating == 1.5
+    imageAspectRatio: 1.5
+    imageFit: contain
+    image: note.cover
+  - type: cards
+    name: ★☆☆☆☆
+    filters:
+      and:
+        - rating == "1"
+    imageAspectRatio: 1.5
+    imageFit: contain
+    image: note.cover

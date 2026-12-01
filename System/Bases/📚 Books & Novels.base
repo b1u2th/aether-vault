@@ -1,0 +1,48 @@
+filters:
+  and:
+    - file.hasTag("book")
+views:
+  - type: cards
+    name: In-Progress
+    filters:
+      or:
+        - file.hasTag("in-progress")
+    image: note.cover
+    imageFit: contain
+    imageAspectRatio: 1.5
+  - type: cards
+    name: Finished
+    filters:
+      and:
+        - finished == true
+    imageAspectRatio: 1.5
+    image: note.cover
+    imageFit: contain
+  - type: cards
+    name: Not Started
+    filters:
+      and:
+        - finished != true
+        - '!file.hasTag("in-progress")'
+    imageAspectRatio: 1.5
+    imageFit: contain
+    image: note.cover
+  - type: cards
+    name: All
+    filters:
+      and:
+        - '!file.hasTag("uncategorized")'
+    sort:
+      - property: file.ctime
+        direction: DESC
+    imageAspectRatio: 1.5
+    imageFit: contain
+    image: note.cover
+  - type: cards
+    name: Uncategorized
+    filters:
+      and:
+        - file.hasTag("uncategorized")
+    imageAspectRatio: 1.5
+    imageFit: contain
+    image: note.cover

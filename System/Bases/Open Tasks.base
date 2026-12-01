@@ -1,0 +1,38 @@
+filters:
+  and:
+    - file.inFolder("Inbox")
+    - type == "task"
+    - status != "done"
+    - status != "archived"
+    - '!file.path.contains("Templates")'
+properties:
+  file.name:
+    displayName: Note
+views:
+  - type: table
+    name: Open tasks
+    order:
+      - file.name
+      - owner
+      - next
+      - review
+      - goal
+      - status
+    sort:
+      - property: date
+        direction: DESC
+      - property: file.mtime
+        direction: DESC
+  - type: table
+    name: Waiting on you
+    filters:
+      and:
+        - owner == "operator"
+    order:
+      - file.name
+      - next
+      - review
+      - status
+    sort:
+      - property: review
+        direction: ASC

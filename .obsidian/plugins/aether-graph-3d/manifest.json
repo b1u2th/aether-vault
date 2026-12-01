@@ -1,0 +1,9 @@
+{
+  "id": "aether-graph-3d",
+  "name": "Æther 3D Graph",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "The vault as a 3D figure on Cortex's fixed layout, lit where agents pass. Draws only when something changes.",
+  "author": "b1u",
+  "isDesktopOnly": true
+}

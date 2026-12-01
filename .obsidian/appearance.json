@@ -1,0 +1,9 @@
+{
+  "cssTheme": "Glass",
+  "enabledCssSnippets": [
+    "toolbar",
+    "aether-full",
+    "aether-empty",
+    "aether-boot"
+  ]
+}

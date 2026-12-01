@@ -1,0 +1,42 @@
+{
+  "command_timeout": 5,
+  "templates_folder": "System/Templates",
+  "templates_pairs": [
+    [
+      "",
+      ""
+    ]
+  ],
+  "trigger_on_file_creation": true,
+  "auto_jump_to_cursor": false,
+  "enable_system_commands": false,
+  "shell_path": "",
+  "user_scripts_folder": "",
+  "enable_folder_templates": false,
+  "folder_templates": [
+    {
+      "folder": "Notes",
+      "template": "System/Templates/daily-note-template.md"
+    }
+  ],
+  "enable_file_templates": true,
+  "file_templates": [
+    {
+      "regex": "^Notes/.*(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), ",
+      "template": "System/Templates/daily-note-template.md"
+    },
+    {
+      "regex": ".*",
+      "template": "System/Templates/Template-Note.md"
+    }
+  ],
+  "syntax_highlighting": true,
+  "syntax_highlighting_mobile": false,
+  "enabled_templates_hotkeys": [
+    ""
+  ],
+  "startup_templates": [
+    ""
+  ],
+  "intellisense_render": 1
+}

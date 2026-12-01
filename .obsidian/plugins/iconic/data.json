@@ -1,0 +1,1761 @@
+{
+  "biggerIcons": "mobile",
+  "clickableIcons": "off",
+  "showAllFileIcons": false,
+  "showAllFolderIcons": false,
+  "minimalFolderIcons": true,
+  "showMarkdownTabIcons": true,
+  "showTitleIcons": false,
+  "showTagPillIcons": false,
+  "showMenuActions": true,
+  "showSuggestionIcons": false,
+  "showQuickSwitcherIcons": true,
+  "showMoveFileIcons": true,
+  "showItemName": "desktop",
+  "biggerSearchResults": "mobile",
+  "maxSearchResults": 50,
+  "colorPicker1": "list",
+  "colorPicker2": "rgb",
+  "uncolorHover": false,
+  "uncolorDrag": false,
+  "uncolorSelect": false,
+  "uncolorQuick": false,
+  "rememberDeletedItems": false,
+  "maxBackups": 5,
+  "dialogState": {
+    "iconMode": true,
+    "emojiMode": false,
+    "rulePage": "file"
+  },
+  "appIcons": {},
+  "tabIcons": {},
+  "fileIcons": {},
+  "bookmarkIcons": {},
+  "tagIcons": {},
+  "propertyIcons": {},
+  "ribbonIcons": {},
+  "fileRules": [
+    {
+      "id": "ae001",
+      "name": "Bug (task tagged bug)",
+      "icon": "lucide-bug",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "tags",
+          "operator": "includes",
+          "value": "bug"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae002",
+      "name": "Daily note",
+      "icon": "lucide-calendar-days",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "matches",
+          "value": "^Notes/\\d{4}/\\d{2} - "
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae003",
+      "name": "Type: capture",
+      "icon": "lucide-scan",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "property:type",
+          "operator": "is",
+          "value": "capture"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae004",
+      "name": "Type: digest",
+      "icon": "lucide-scan-text",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "property:type",
+          "operator": "is",
+          "value": "digest"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae005",
+      "name": "Type: evergreen",
+      "icon": "lucide-sticky-note",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "property:type",
+          "operator": "is",
+          "value": "evergreen"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae006",
+      "name": "Type: finance",
+      "icon": "lucide-dollar-sign",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "property:type",
+          "operator": "is",
+          "value": "finance"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae007",
+      "name": "Type: health",
+      "icon": "lucide-heart-pulse",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "property:type",
+          "operator": "is",
+          "value": "health"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae008",
+      "name": "Type: journal",
+      "icon": "lucide-notebook",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "property:type",
+          "operator": "is",
+          "value": "journal"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae009",
+      "name": "Type: signal",
+      "icon": "lucide-chart-bar",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "property:type",
+          "operator": "is",
+          "value": "signal"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae010",
+      "name": "Type: study",
+      "icon": "lucide-book",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "property:type",
+          "operator": "is",
+          "value": "study"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae011",
+      "name": "Type: task",
+      "icon": "lucide-square-check-big",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "property:type",
+          "operator": "is",
+          "value": "task"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae012",
+      "name": "Import plan",
+      "icon": "lucide-download",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "startsWith",
+          "value": "System/Imports/"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae013",
+      "name": "Base (table view)",
+      "icon": "lucide-table",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "extension",
+          "operator": "is",
+          "value": "base"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae101",
+      "name": "Dashboard",
+      "icon": "lucide-layout-dashboard",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "property:cssclasses",
+          "operator": "includes",
+          "value": "dashboard"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae102",
+      "name": "Library: film",
+      "icon": "lucide-film",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "startsWith",
+          "value": "Notes/Library/Films/"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae103",
+      "name": "Library: series",
+      "icon": "lucide-tv",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "startsWith",
+          "value": "Notes/Library/Series/"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae104",
+      "name": "Library: book",
+      "icon": "lucide-book-open",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "startsWith",
+          "value": "Notes/Library/Books/"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae105",
+      "name": "Library catalog",
+      "icon": "lucide-library",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "startsWith",
+          "value": "Notes/Library/"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae106",
+      "name": "Goal ledger",
+      "icon": "lucide-target",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "property:type",
+          "operator": "is",
+          "value": "goal-ledger"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae107",
+      "name": "Research",
+      "icon": "lucide-flask-conical",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "property:type",
+          "operator": "is",
+          "value": "research"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae108",
+      "name": "Agent memory",
+      "icon": "lucide-brain",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "property:type",
+          "operator": "is",
+          "value": "memory"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae109",
+      "name": "Agent inbox",
+      "icon": "lucide-inbox",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "property:type",
+          "operator": "is",
+          "value": "agent-inbox"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae110",
+      "name": "Event",
+      "icon": "lucide-calendar-clock",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "property:type",
+          "operator": "is",
+          "value": "event"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae111",
+      "name": "Content",
+      "icon": "lucide-list-video",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "property:type",
+          "operator": "is",
+          "value": "content"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae112",
+      "name": "Landing page",
+      "icon": "lucide-layout-dashboard",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "startsWith",
+          "value": "System/LandingPages/"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae113",
+      "name": "Template",
+      "icon": "lucide-layout-template",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "startsWith",
+          "value": "System/Templates/"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae114",
+      "name": "Agent file",
+      "icon": "lucide-bot",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "startsWith",
+          "value": "System/Agents/"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae115",
+      "name": "Script note",
+      "icon": "lucide-code",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "startsWith",
+          "value": "System/Scripts/"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae116",
+      "name": "System doc",
+      "icon": "lucide-file-cog",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "startsWith",
+          "value": "System/"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae117",
+      "name": "Any other note",
+      "icon": "lucide-file-text",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "extension",
+          "operator": "is",
+          "value": "md"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    }
+  ],
+  "folderRules": [
+    {
+      "id": "ae014",
+      "name": "Year folder",
+      "icon": "lucide-calendar",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "matches",
+          "value": "^\\d{4}$"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae015",
+      "name": "Month folder",
+      "icon": "lucide-calendar-range",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "matches",
+          "value": "^\\d{2} - "
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae016",
+      "name": "Reference",
+      "icon": "lucide-book-marked",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Reference"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae017",
+      "name": "Projects",
+      "icon": "lucide-folder-kanban",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Projects"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae018",
+      "name": "Library",
+      "icon": "lucide-library",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Library"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae019",
+      "name": "Repos",
+      "icon": "lucide-git-branch",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Repos"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae020",
+      "name": "Research",
+      "icon": "lucide-flask-conical",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Research"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae021",
+      "name": "Reports",
+      "icon": "lucide-file-text",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Reports"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae022",
+      "name": "Intake",
+      "icon": "lucide-inbox",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Intake"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae023",
+      "name": "Imports",
+      "icon": "lucide-download",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Imports"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae024",
+      "name": "Inside the archive",
+      "icon": "lucide-archive",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "startsWith",
+          "value": "System/Archive/"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae201",
+      "name": "Inbox: Capture",
+      "icon": "lucide-scan",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "is",
+          "value": "Inbox/Capture"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae202",
+      "name": "Inbox: Digest",
+      "icon": "lucide-scan-text",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "is",
+          "value": "Inbox/Digest"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae203",
+      "name": "Inbox: Evergreen",
+      "icon": "lucide-sticky-note",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "is",
+          "value": "Inbox/Evergreen"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae204",
+      "name": "Inbox: Finance",
+      "icon": "lucide-dollar-sign",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "is",
+          "value": "Inbox/Finance"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae205",
+      "name": "Inbox: Health",
+      "icon": "lucide-heart-pulse",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "is",
+          "value": "Inbox/Health"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae206",
+      "name": "Inbox: Journal",
+      "icon": "lucide-notebook",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "is",
+          "value": "Inbox/Journal"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae207",
+      "name": "Inbox: Signal",
+      "icon": "lucide-chart-bar",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "is",
+          "value": "Inbox/Signal"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae208",
+      "name": "Inbox: Study",
+      "icon": "lucide-book",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "is",
+          "value": "Inbox/Study"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae209",
+      "name": "Inbox: Tasks",
+      "icon": "lucide-square-check-big",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "is",
+          "value": "Inbox/Tasks"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae210",
+      "name": "Inbox: Misc",
+      "icon": "lucide-shapes",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "is",
+          "value": "Inbox/Misc"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae211",
+      "name": "Inbox folder",
+      "icon": "lucide-inbox",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Inbox"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae212",
+      "name": "Notes",
+      "icon": "lucide-notebook-tabs",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "is",
+          "value": "Notes"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae213",
+      "name": "System",
+      "icon": "lucide-settings",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "is",
+          "value": "System"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae214",
+      "name": "Agents",
+      "icon": "lucide-bot",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "is",
+          "value": "System/Agents"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae215",
+      "name": "Agent control",
+      "icon": "lucide-sliders-horizontal",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "control"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae216",
+      "name": "Memory",
+      "icon": "lucide-brain",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Memory"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae217",
+      "name": "Session logs",
+      "icon": "lucide-scroll-text",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "session-logs"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae218",
+      "name": "Avatars",
+      "icon": "lucide-users",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "avatars"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae219",
+      "name": "Assets",
+      "icon": "lucide-image",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Assets"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae220",
+      "name": "Captures",
+      "icon": "lucide-camera",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Captures"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae221",
+      "name": "Moon",
+      "icon": "lucide-moon",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Moon"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae222",
+      "name": "Bases",
+      "icon": "lucide-table",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Bases"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae223",
+      "name": "Dashboards",
+      "icon": "lucide-layout-dashboard",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Dashboard"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae224",
+      "name": "Landing pages",
+      "icon": "lucide-layout-dashboard",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "LandingPages"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae225",
+      "name": "Docs",
+      "icon": "lucide-book-text",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Docs"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae226",
+      "name": "Templates",
+      "icon": "lucide-layout-template",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Templates"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae227",
+      "name": "Scripts",
+      "icon": "lucide-code",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Scripts"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae228",
+      "name": "Tools",
+      "icon": "lucide-wrench",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "tools"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae229",
+      "name": "Tests",
+      "icon": "lucide-test-tube",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "visual-tests"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae230",
+      "name": "Deprecated",
+      "icon": "lucide-archive",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "_deprecated"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae231",
+      "name": "Trash",
+      "icon": "lucide-trash-2",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Trash"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae232",
+      "name": "Archive",
+      "icon": "lucide-archive",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Archive"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae233",
+      "name": "Cortex",
+      "icon": "lucide-brain-circuit",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Cortex"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae234",
+      "name": "Copilot",
+      "icon": "lucide-bot",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "startsWith",
+          "value": "copilot"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae235",
+      "name": "Styles",
+      "icon": "lucide-palette",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Styles"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae236",
+      "name": "Design",
+      "icon": "lucide-pen-tool",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Design"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae237",
+      "name": "Content",
+      "icon": "lucide-list-video",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Content"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae238",
+      "name": "Books",
+      "icon": "lucide-book-open",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Books"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae239",
+      "name": "Films",
+      "icon": "lucide-film",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Films"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae240",
+      "name": "Series",
+      "icon": "lucide-tv",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Series"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae241",
+      "name": "Covers",
+      "icon": "lucide-image",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Covers"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae242",
+      "name": "Logs",
+      "icon": "lucide-scroll-text",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Logs"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae243",
+      "name": "Eval",
+      "icon": "lucide-gauge",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "eval"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae244",
+      "name": "Signatures",
+      "icon": "lucide-fingerprint",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "is",
+          "value": "Signatures"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae245",
+      "name": "Any other folder",
+      "icon": "lucide-folder",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "name",
+          "operator": "matches",
+          "value": "."
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    }
+  ]
+}

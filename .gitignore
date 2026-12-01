@@ -1,0 +1,43 @@
+# Obsidian: per-device state
+.obsidian/workspace*.json
+.obsidian/cache
+.obsidian/graph.json
+.obsidian/hotkeys.json
+.obsidian/sync*.json
+.trash/
+
+# Secrets and keys
+.env
+.env.*
+*.aekeep*
+*.pem
+*.key
+**/Credential Pairs.md
+
+# Memory index and sync tools
+.brain/
+.stfolder/
+.stignore
+*.sync-conflict-*
+.stversions/
+
+# Backups and editor leftovers
+*.bak
+*.bak.*
+*.backup*
+*~
+*.orig
+.DS_Store
+Thumbs.db
+
+# Private map tiles baked from a home location
+System/Assets/topo/home*
+
+# Personal content: keep your own notes out of this repository
+System/Agents/Intake/
+System/Agents/Map/
+System/Imports/*
+!System/Imports/.gitkeep
+
+# Runtime traces the Loader writes
+.obsidian/plugins/*/boot-trace*.json

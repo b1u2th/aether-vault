@@ -1,0 +1,1926 @@
+/* ============================================================
+   TOOLBAR — Navigation Bar  v15
+   Trigger:  cssclasses: toolbar
+   ============================================================ */
+
+
+.workspace-leaf:has(.toolbar) {
+  position: relative;
+}
+
+/* :not(.dashboard) alone let this rule fire on Main.md too — Main uses the
+   "main-splash" alias (not the literal "dashboard" class; see global-loader/
+   main.js's _doInjectAll splash-trigger comment), so it was picking up an
+   extra, unwanted 38px sizer padding-top meant only for plain toolbar notes,
+   not splash notes which position their own content independently. */
+.workspace-leaf-content:has(.toolbar:not(.dashboard):not(.main-splash)) .markdown-preview-sizer,
+.workspace-leaf-content:has(.toolbar:not(.dashboard):not(.main-splash)) .markdown-source-view .cm-sizer {
+  padding-top: 38px !important;
+}
+
+/* pexels-banner's own bannerManager.js sets an inline padding-top (var
+   --pixel-banner-content-start, defaults to 355px) on the sizer, meant to
+   push a note's real title/body down clear of the banner image. The banner
+   image itself is position:absolute off .view-content's own top edge (see
+   pexels-banner/styles.css lines 44-46, 101-104), not off the sizer's
+   padded content start, so shrinking this padding-top does not move or
+   clip the banner at all. Main.md's body is always empty (it's a splash
+   note), so that entire reserved space was just dead space that pushed
+   splash-container's own content (moon/greeting/grid, a flex sibling of
+   .view-content) further down the leaf than it needed to be — present in
+   both day and night renders, confirmed via DevTools measurement (banner
+   itself measured exactly the configured 350px; its parent sizer measured
+   ~528px, the difference matching this padding). !important is required to
+   beat pexels-banner's inline style, which doesn't carry !important itself.
+   Scoped to main-splash only — no other note's banner spacing is touched. */
+.workspace-leaf-content:has(.main-splash) .view-content.pixel-banner > .markdown-reading-view .markdown-preview-sizer,
+.workspace-leaf-content:has(.main-splash) .view-content.pixel-banner > .markdown-source-view .cm-sizer {
+  padding-top: 0 !important;
+}
+
+.toolbar .markdown-preview-sizer > :first-child {
+  margin-top: 0 !important;
+}
+
+.toolbar .markdown-preview-sizer > :first-child
+  .block-language-dataviewjs {
+    margin-top:  0 !important;
+    padding-top: 0 !important;
+}
+
+.toolbar .inline-title {
+  display: none !important;
+}
+
+
+/* ── Shared "pill glass" tone ──────────────────────────────
+   Single source of truth for every surface that should read as the
+   SAME translucent chrome family as the toolbar bar / mobile pill,
+   rather than each surface re-deriving its own opacity recipe (this is
+   what F4 / "Unify calendar CSS with the toolbar/pill" asked for — the
+   calendar's panels were mixing color-mix() against --background-primary,
+   which Glass's :root resets to the literal keyword `transparent` (see
+   theme.css ~L281) — the SAME silent-no-op bug the .toolbar-bar
+   background rule below already hit and fixed once (see that rule's own
+   comment). A color-mix() against a fully transparent color is
+   transparent regardless of the mix percentage, so --cal-panel was
+   contributing zero tint of its own; the calendar's panels were just
+   showing the note's own darker .view-content tint through blur() —
+   heavier/darker than the pill, which actively lightens with its own
+   tuned opacity. Fixed by giving the calendar the exact same literal
+   values instead of re-deriving new ones — this "inherits" the pill
+   look precisely rather than approximating it.
+
+   Desktop bar and mobile pill are deliberately different opacities (see
+   each rule's own history comment below for why), so two tokens:
+   --pill-glass for anything living in the desktop-bar family,
+   --pill-glass-mobile for anything living in the mobile-pill family.
+   Declared unscoped by any @media block (unlike the rules that consume
+   them) so they're available anywhere in the DOM regardless of viewport
+   width — e.g. .toolbar-cal-sheet (the mobile calendar drop-up) isn't a
+   descendant of .aether-cal and needs this to inherit directly rather
+   than via a per-component fallback. */
+.theme-dark {
+  /* The preset's canvas, per the note below (it had drifted to a warm grey, 36,36,31: a band on every note). */
+  --pill-glass:        color-mix(in srgb, var(--gg-canvas-bg,var(--background-primary)) 50%, transparent);
+  --pill-glass-mobile: color-mix(in srgb, color-mix(in srgb, var(--gg-canvas-bg,var(--background-primary)) 70%, #000) 85%, transparent);
+}
+.theme-light {
+  --pill-glass:        color-mix(in srgb, var(--gg-canvas-bg,var(--background-primary)) 50%, transparent);
+  --pill-glass-mobile: color-mix(in srgb, color-mix(in srgb, var(--gg-canvas-bg,var(--background-primary)) 94%, #000) 90%, transparent);
+}
+
+/* ── Bar — desktop ── */
+@media (min-width: 768px) {
+
+  .toolbar-bar {
+    position: absolute;
+    left: 0;
+    top:  0;
+    z-index: 50;
+    width: 100%;
+    height: 38px;
+    box-sizing: border-box;
+    padding: 0 24px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    overflow: visible !important;
+    pointer-events: auto !important;
+    /* background set below, split by theme — see the .theme-dark/.theme-light
+       rules right after this block for why. */
+    backdrop-filter: blur(14px) saturate(1.4);
+    -webkit-backdrop-filter: blur(14px) saturate(1.4);
+    border-top:    none;
+    border-bottom: 1px solid color-mix(
+      in srgb, var(--interactive-accent) 10%, transparent
+    );
+    box-shadow: none;
+  }
+
+  /* Glass's :root resets --background-primary to literally `transparent`
+     (see theme.css's "Obsidian token resets") — the color-mix() against it
+     this rule used to have was a silent no-op, leaving the bar with zero
+     real background tint and relying entirely on blur/border/shadow for
+     visual presence.
+
+     Corrected 2026-07-04: the first fix used 0.78 opacity of the
+     --gg-panel-bg family's RGB (8,7,18 / 230,228,242 — the theme's darkest
+     "structural chrome" black, shared with sidedock/ribbon/modals and
+     .mobile-navbar). That ignored that .toolbar-bar is absolutely
+     positioned (top:0) directly over the note's own .view-content, which
+     Glass/theme.css already tints at 0.5 opacity of a *different*, lighter
+     black — --gg-canvas-bg (14,13,23 / 244,244,248, "note view-content —
+     darker than canvas, lighter than glass panels", theme.css
+     ~L1551-1557) — confirmed by this file's own 38px
+     .markdown-preview-sizer padding-top hack above, which only makes sense
+     if the bar's footprint sits on top of view-content's box, not beside
+     it. Two problems compounded: (1) 0.78 opacity stacked on the
+     already-0.5-opaque view-content layer compounds to ~0.89 effective
+     opacity — visibly darker/more solid than any single "glass" surface
+     elsewhere in the theme (reported as the bar looking "doubled up"); (2)
+     using the *darker* --gg-panel-bg RGB instead of --gg-canvas-bg's meant
+     that on any note with no banner/varied content behind the bar (daily
+     notes, most plain notes), the bar composited to a shade darker than
+     the canvas it sits on — not blending with its surroundings the way a
+     glass surface should, but reading as a flat, out-of-place black band
+     (reported separately as "almost entirely black" on content-less
+     notes). Fixed both: opacity set to 0.5 (compounds to 0.75, matching
+     .graph-controls' 0.75 at ~L1528-1541, this theme's closest precedent
+     for a floating chrome bar), and the RGB switched to --gg-canvas-bg's
+     own (14,13,23 / 244,244,248) so that on a plain note the bar's
+     composited color is mathematically identical to the canvas beneath it
+     (blending seamlessly) instead of darker than it — while still reading
+     as glass (blurred/saturated banner color) on notes like Main.md that
+     do have varied content behind the bar. */
+  .toolbar-bar { background: var(--pill-glass); }
+
+  .toolbar-bar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+    overflow: visible;
+
+    --glow-on:
+      inset 0  1px 0 color-mix(in srgb, var(--interactive-accent) 35%, transparent),
+      inset 0 -1px 0 color-mix(in srgb, var(--interactive-accent) 20%, transparent),
+      0  2px 16px -2px color-mix(in srgb, var(--interactive-accent) 48%, transparent),
+      0  6px 32px -4px color-mix(in srgb, var(--interactive-accent) 22%, transparent),
+      0 14px 52px -8px color-mix(in srgb, var(--interactive-accent) 11%, transparent);
+
+    --glow-dim:
+      inset 0  1px 0 color-mix(in srgb, var(--interactive-accent) 25%, transparent),
+      inset 0 -1px 0 color-mix(in srgb, var(--interactive-accent) 14%, transparent),
+      0  2px 16px -2px color-mix(in srgb, var(--interactive-accent) 34%, transparent),
+      0  6px 32px -4px color-mix(in srgb, var(--interactive-accent) 16%, transparent),
+      0 14px 52px -8px color-mix(in srgb, var(--interactive-accent) 8%,  transparent);
+
+    box-shadow: var(--glow-on);
+    animation: toolbar-flicker 8s steps(1) infinite;
+  }
+
+  .toolbar-breadcrumb {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--font-interface);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--interactive-accent) 78%, var(--text-muted));
+    text-shadow: 0 0 10px color-mix(in srgb, var(--interactive-accent) 55%, transparent);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-left: 2px;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .toolbar-divider {
+    width: 1px;
+    height: 18px;
+    flex-shrink: 0;
+    margin: 0 8px;
+    background: color-mix(in srgb, var(--interactive-accent) 28%, transparent);
+    border-radius: 1px;
+  }
+
+  .toolbar-nav {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  .toolbar-btn {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    cursor: pointer;
+    text-decoration: none !important;
+    color: color-mix(
+      in srgb, var(--interactive-accent) 88%, var(--text-normal)
+    ) !important;
+    white-space: nowrap;
+    transition:
+      background   0.18s ease,
+      border-color 0.18s ease,
+      box-shadow   0.18s ease;
+  }
+
+  .toolbar-btn:hover {
+    background:   color-mix(in srgb, var(--interactive-accent) 11%, transparent);
+    border-color: color-mix(in srgb, var(--interactive-accent) 40%, transparent);
+    box-shadow:
+      0 0  8px color-mix(in srgb, var(--interactive-accent) 35%, transparent),
+      0 0 18px color-mix(in srgb, var(--interactive-accent) 14%, transparent),
+      inset 0 0 6px color-mix(in srgb, var(--interactive-accent) 8%, transparent);
+  }
+
+  /* .toolbar-btn covers both the .internal-link nav anchors (Main, seek
+     prev/next — Obsidian's own core CSS already suppresses the UA focus
+     ring on .internal-link, so those never showed this) and the
+     frontmatter chevron below, which is a bare <button> with no such
+     built-in reset. Clicking it left Electron/Chromium's default blue
+     focus ring visible around it — a color and shape this theme never
+     otherwise uses, reported as an "inappropriate highlight" out of step
+     with the rest of the bar. Reuse the existing :hover treatment for
+     :focus-visible instead of inventing a new highlight, so keyboard focus
+     and mouse hover read as the same "engaged" state this bar already has
+     a language for. */
+  .toolbar-btn:focus {
+    outline: none;
+  }
+
+  .toolbar-btn:focus-visible {
+    background:   color-mix(in srgb, var(--interactive-accent) 11%, transparent);
+    border-color: color-mix(in srgb, var(--interactive-accent) 40%, transparent);
+    box-shadow:
+      0 0  8px color-mix(in srgb, var(--interactive-accent) 35%, transparent),
+      0 0 18px color-mix(in srgb, var(--interactive-accent) 14%, transparent),
+      inset 0 0 6px color-mix(in srgb, var(--interactive-accent) 8%, transparent);
+  }
+
+  .toolbar-btn:active {
+    background: color-mix(in srgb, var(--interactive-accent) 20%, transparent);
+    box-shadow: none;
+  }
+
+  .toolbar-btn svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    stroke: var(--interactive-accent);
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    filter: drop-shadow(
+      0 0 4px color-mix(in srgb, var(--interactive-accent) 65%, transparent)
+    );
+    transition: filter 0.18s ease;
+  }
+
+  .toolbar-btn:hover svg {
+    filter: drop-shadow(0 0 8px var(--interactive-accent));
+  }
+
+  .toolbar-btn-label {
+    font-family: var(--font-interface);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    text-shadow: 0 0 7px color-mix(
+      in srgb, var(--interactive-accent) 55%, transparent
+    );
+    display: inline;
+  }
+
+  .toolbar-bar--narrow .toolbar-btn-label  { display: none !important; }
+  .toolbar-bar--narrow .toolbar-btn        { padding: 4px 7px; }
+  .toolbar-bar--narrow .toolbar-breadcrumb { max-width: 90px; }
+
+  @keyframes toolbar-flicker {
+    0%    { box-shadow: var(--glow-on);  }
+    12%   { box-shadow: var(--glow-dim); }
+    14%   { box-shadow: var(--glow-on);  }
+    15.5% { box-shadow: var(--glow-dim); }
+    17%   { box-shadow: var(--glow-on);  }
+    18%   { box-shadow: var(--glow-dim); }
+    19%   { box-shadow: var(--glow-on);  }
+    19.1% { box-shadow: var(--glow-on);  }
+    34%   { box-shadow: var(--glow-dim); }
+    35.5% { box-shadow: var(--glow-on);  }
+    35.6% { box-shadow: var(--glow-on);  }
+    62%   { box-shadow: var(--glow-dim); }
+    63%   { box-shadow: var(--glow-on);  }
+    64%   { box-shadow: var(--glow-dim); }
+    64.8% { box-shadow: var(--glow-on);  }
+    65.5% { box-shadow: var(--glow-dim); }
+    66%   { box-shadow: var(--glow-on);  }
+    68%   { box-shadow: var(--glow-dim); }
+    69%   { box-shadow: var(--glow-on);  }
+    70%   { box-shadow: var(--glow-dim); }
+    71.5% { box-shadow: var(--glow-on);  }
+    71.6% { box-shadow: var(--glow-on);  }
+    100%  { box-shadow: var(--glow-on);  }
+  }
+
+  .workspace-leaf:has(.toolbar) .view-header-title-container {
+    display: none !important;
+  }
+
+  .workspace-leaf:has(.toolbar) .view-header {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+  }
+
+  .workspace-leaf:has(.toolbar) .view-header-left {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .workspace-leaf:has(.toolbar) .view-actions {
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+
+  /* Native in-note find bar (Ctrl+F) is a CodeMirror-injected panel nested
+     inside .cm-editor's own stacking context, so a z-index on it can't
+     escape above .toolbar-bar's context at the leaf level. toolbar.js
+     toggles this class via MutationObserver while search is open instead. */
+  .toolbar-bar--search-active {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s ease;
+  }
+
+  .toolbar-breadcrumb--editable {
+    pointer-events: all !important;
+    cursor: text;
+  }
+
+  .toolbar-breadcrumb--editable:hover {
+    text-decoration: underline dotted;
+    text-decoration-color: color-mix(
+      in srgb, var(--interactive-accent) 50%, transparent
+    );
+  }
+
+  .toolbar-title-input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid
+      color-mix(in srgb, var(--interactive-accent) 60%, transparent);
+    color: color-mix(
+      in srgb, var(--interactive-accent) 78%, var(--text-muted)
+    );
+    font-family: var(--font-interface);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    outline: none;
+    padding: 0 2px;
+    caret-color: var(--interactive-accent);
+    transition: border-color 0.15s ease;
+  }
+
+  .toolbar-title-input:focus {
+    border-bottom-color: var(--interactive-accent);
+    box-shadow: 0 1px 0 0
+      color-mix(in srgb, var(--interactive-accent) 40%, transparent);
+  }
+
+  /* ── Frontmatter chevron + popup (desktop-only feature) ──
+     Chevron reuses .toolbar-btn's glass/glow treatment; it's a real
+     <button>, not the .internal-link <a> the nav buttons use, so its native
+     button chrome is reset here rather than relying on .toolbar-btn alone.
+
+     2026-07-04 (corrected root cause): the grey box around the chevron is
+     persistent — present at rest, not just on hover — and an explicit
+     background/border override with !important (tried in the previous
+     pass) had zero visible effect. A real property override losing to
+     !important shouldn't happen via normal cascade rules, which rules out
+     a specificity/ordering problem. The one thing that *can* silently
+     override author `background`/`border` on a real `<button>` even
+     through !important — but leaves the `.internal-link <a>` the other nav
+     buttons use untouched, since it only repaints actual form controls —
+     is Windows/Chromium "forced colors" mode, which recolors native form
+     controls (button/input/select) with system colors (typically a grey
+     ButtonFace) regardless of author CSS unless the element opts out.
+     `forced-color-adjust: none` is the standards-based escape hatch for
+     exactly this; added here and to the popup's real <input>s below (the
+     only other native form controls this feature introduces), since both
+     are equally exposed to the same mechanism. */
+  .toolbar-fm-chevron {
+    border: none;
+    /* !important: confirmed via getComputedStyle() that Obsidian core styles
+       every plain <button> with background-color: var(--interactive-normal)
+       (theme.css defines that var as rgba(255,255,255,.06), which matched
+       the observed grey exactly) — this is the only real <button> in the
+       toolbar (nav links are .internal-link <a>s), so it's the only element
+       exposed to that core rule. Non-!important overrides here previously
+       lost that fight; forced-color-adjust (kept below, harmless) was not
+       the actual mechanism. */
+    background: transparent !important;
+    /* Same native-<button> root cause as the background above — Obsidian
+       core also gives plain buttons a default box-shadow (a subtle bevel),
+       which showed up as a stray drop-shadow at rest. Neutralized here;
+       the intentional glow box-shadow on :hover/:focus-visible/:active/
+       .is-active below is untouched. */
+    box-shadow: none !important;
+    font: inherit;
+    -webkit-appearance: none;
+    appearance: none;
+    forced-color-adjust: none;
+  }
+
+  .toolbar-fm-chevron:hover,
+  .toolbar-fm-chevron:focus-visible {
+    background:   color-mix(in srgb, var(--interactive-accent) 11%, transparent) !important;
+    border-color: color-mix(in srgb, var(--interactive-accent) 40%, transparent) !important;
+  }
+
+  .toolbar-fm-chevron:active {
+    background: color-mix(in srgb, var(--interactive-accent) 20%, transparent) !important;
+  }
+
+  .toolbar-fm-chevron svg {
+    transition: transform 0.18s ease;
+  }
+
+  .toolbar-fm-chevron.is-active svg {
+    transform: rotate(180deg);
+  }
+
+  .toolbar-fm-chevron.is-active {
+    background: color-mix(in srgb, var(--interactive-accent) 16%, transparent) !important;
+    border-color: color-mix(in srgb, var(--interactive-accent) 45%, transparent) !important;
+  }
+
+  /* Anchored to .toolbar-bar's own padding box (bar is this popup's
+     containing block, since bar is position:absolute) — right:24px lines up
+     with the bar's own right inset (padding: 0 24px above) rather than
+     tracking the chevron's exact rect, matching this file's general
+     preference for anchoring off a stable parent box over a live
+     getBoundingClientRect() watcher when a rough alignment is good enough. */
+  .toolbar-fm-popup {
+    display: none;
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 24px;
+    min-width: 260px;
+    max-width: 340px;
+    max-height: min(60vh, 480px);
+    overflow-y: auto;
+    box-sizing: border-box;
+    z-index: 60;
+    padding: 14px;
+    border-radius: 12px;
+    /* background set below, split by theme — var(--background-primary) is
+       reset to literally `transparent` at Glass's :root (see .toolbar-bar's
+       matching comment above), so color-mix() against it here was a
+       silent no-op. This panel holds editable text inputs, so it needs
+       more real contrast than a passthrough nav surface — pitched close to
+       .mobile-navbar's own opacity level (theme.css) rather than
+       .graph-controls' softer 0.75, since legibility matters more here. */
+    backdrop-filter: blur(14px) saturate(1.4);
+    -webkit-backdrop-filter: blur(14px) saturate(1.4);
+    border: 1px solid color-mix(in srgb, var(--interactive-accent) 30%, transparent);
+    box-shadow:
+      0 2px 16px -2px color-mix(in srgb, var(--interactive-accent) 40%, transparent),
+      0 12px 32px -8px rgba(0, 0, 0, 0.45);
+  }
+
+  .toolbar-fm-popup.is-open { display: block; }
+
+  .theme-dark  .toolbar-fm-popup { background: rgba(8, 7, 18, 0.90); }
+  .theme-light .toolbar-fm-popup { background: rgba(230, 228, 242, 0.92); }
+
+  .toolbar-fm-popup-title {
+    font-family: var(--font-interface);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--interactive-accent) 78%, var(--text-muted));
+    margin-bottom: 10px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+  }
+
+  .toolbar-fm-empty {
+    font-size: 12px;
+    color: var(--text-muted);
+    padding: 4px 0 8px;
+  }
+
+  .toolbar-fm-row {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+    margin-bottom: 8px;
+  }
+
+  .toolbar-fm-key {
+    font-family: var(--font-interface);
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--interactive-accent) 65%, var(--text-muted));
+  }
+
+  .toolbar-fm-input {
+    font-family: var(--font-monospace);
+    font-size: 12px;
+    color: var(--text-normal);
+    background: color-mix(in srgb, var(--background-secondary) 80%, transparent);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    padding: 4px 7px;
+    outline: none;
+    transition: border-color 0.15s ease;
+    forced-color-adjust: none;
+  }
+
+  .toolbar-fm-input:focus {
+    border-color: color-mix(in srgb, var(--interactive-accent) 60%, transparent);
+  }
+
+  .toolbar-fm-input--checkbox {
+    width: 16px;
+    height: 16px;
+    align-self: flex-start;
+    accent-color: var(--interactive-accent);
+  }
+
+  /* Nested/non-primitive values (e.g. toolbar: [{label,path,icon}]) are
+     shown flattened to JSON, read-only — building a recursive editor for
+     arbitrarily-nested YAML is out of scope for this feature; Source Mode
+     remains the way to edit those specific keys. */
+  .toolbar-fm-readonly {
+    font-family: var(--font-monospace);
+    font-size: 11px;
+    color: var(--text-muted);
+    background: color-mix(in srgb, var(--background-secondary) 60%, transparent);
+    border: 1px dashed var(--background-modifier-border);
+    border-radius: 6px;
+    padding: 4px 7px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: not-allowed;
+  }
+
+  .toolbar-fm-add-row {
+    flex-direction: row;
+    gap: 6px;
+    margin-top: 4px;
+    padding-top: 8px;
+    border-top: 1px solid color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+  }
+
+  .toolbar-fm-add-key   { flex: 0 0 40%; }
+  .toolbar-fm-add-value { flex: 1; min-width: 0; }
+
+} /* end @media desktop */
+
+
+/* ══════════════════════════════════════════════════════════
+   MOBILE — Pill bar anchored above .mobile-toolbar
+   ══════════════════════════════════════════════════════════ */
+@media (max-width: 767px) {
+
+  /* ── Native title-container — hide, mirrors desktop rule ─
+     Without this, the native .view-header-title-container stays
+     mounted and visible between the left/right .view-action
+     clusters, competing with the custom pill bar below. ── */
+  .workspace-leaf:has(.toolbar) .view-header-title-container {
+    display: none !important;
+  }
+
+  /* ── Pill bar ─────────────────────────────────────────── */
+  .toolbar-bar--mobile {
+    position: fixed;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+
+    height: 44px;
+    max-width: calc(100% - 32px);
+    width: max-content;
+    box-sizing: border-box;
+    padding: 0 12px; /* reduced — overflow:hidden now clips cleanly */
+    pointer-events: auto !important;
+
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+
+    /* ── Pill shape ── */
+    border-radius: 22px;
+    border: 1px solid color-mix(
+      in srgb, var(--interactive-accent) 30%, transparent
+    );
+
+    /* ── Clip button edges cleanly to pill border ── */
+    overflow: hidden;
+
+    /* background set below, split by theme — see the .theme-dark/.theme-light
+       rules right after this block for why. */
+    backdrop-filter: blur(14px) saturate(1.4);
+    -webkit-backdrop-filter: blur(14px) saturate(1.4);
+
+    box-shadow:
+      0  2px 16px -2px color-mix(in srgb, var(--interactive-accent) 40%, transparent),
+      0  6px 32px -4px color-mix(in srgb, var(--interactive-accent) 18%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--interactive-accent) 25%, transparent);
+
+    transition:
+      transform    0.3s cubic-bezier(0.4, 0, 0.2, 1),
+      opacity      0.3s cubic-bezier(0.4, 0, 0.2, 1),
+      /* Matches the ~280ms keyboard-dismiss settle delay in toolbar.js /
+         global-loader main.js (renderMobile) so the pill visibly tweens
+         with the native keyboard/status-bar animation instead of
+         snapping ahead of it. */
+      bottom       0.28s ease;
+
+    animation: toolbar-mobile-flicker 8s steps(1) infinite;
+  }
+
+  /* Same --background-primary-is-transparent no-op bug as .toolbar-bar
+     above (see that rule's comment) — fixed the same way, but matched to
+     .mobile-navbar's own literal background (theme.css, "mobile-navbar —
+     theme-aware, no backdrop bleed") rather than this pill's old ~82% guess.
+     Requested unification: the pill sits directly above Obsidian's native
+     .mobile-navbar, and the two previously used unrelated transparency
+     systems (this one silently transparent, the native bar deliberately
+     opaque) — same base color + opacity now makes them read as one
+     consistent surface. Backdrop blur is intentionally kept (unlike
+     .mobile-navbar, which explicitly disables it) since it's this toolbar
+     system's established signature elsewhere (desktop .toolbar-bar, the
+     frontmatter popup, .graph-controls) — dropping it only here would make
+     the pill the odd one out among the vault's OTHER glass surfaces
+     instead. If you'd rather the pill be blur-free like the native bar,
+     say so and this is a one-line change (remove the backdrop-filter lines
+     above). */
+  .toolbar-bar--mobile { background: var(--pill-glass-mobile); }
+
+  /* ── Scroll hidden state ── */
+  .toolbar-bar--mobile.toolbar-bar--hidden {
+    transform: translateX(-50%) translateY(120%);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* ── Flicker ── */
+  @keyframes toolbar-mobile-flicker {
+    0%    { box-shadow:
+      0  2px 16px -2px color-mix(in srgb, var(--interactive-accent) 40%, transparent),
+      0  6px 32px -4px color-mix(in srgb, var(--interactive-accent) 18%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--interactive-accent) 25%, transparent); }
+    12%   { box-shadow:
+      0  2px 16px -2px color-mix(in srgb, var(--interactive-accent) 28%, transparent),
+      0  6px 32px -4px color-mix(in srgb, var(--interactive-accent) 12%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--interactive-accent) 18%, transparent); }
+    14%   { box-shadow:
+      0  2px 16px -2px color-mix(in srgb, var(--interactive-accent) 40%, transparent),
+      0  6px 32px -4px color-mix(in srgb, var(--interactive-accent) 18%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--interactive-accent) 25%, transparent); }
+    62%   { box-shadow:
+      0  2px 16px -2px color-mix(in srgb, var(--interactive-accent) 28%, transparent),
+      0  6px 32px -4px color-mix(in srgb, var(--interactive-accent) 12%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--interactive-accent) 18%, transparent); }
+    63%   { box-shadow:
+      0  2px 16px -2px color-mix(in srgb, var(--interactive-accent) 40%, transparent),
+      0  6px 32px -4px color-mix(in srgb, var(--interactive-accent) 18%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--interactive-accent) 25%, transparent); }
+    100%  { box-shadow:
+      0  2px 16px -2px color-mix(in srgb, var(--interactive-accent) 40%, transparent),
+      0  6px 32px -4px color-mix(in srgb, var(--interactive-accent) 18%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--interactive-accent) 25%, transparent); }
+  }
+
+  /* ── Breadcrumb ── */
+  .toolbar-bar--mobile .toolbar-breadcrumb {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--font-interface);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--interactive-accent) 78%, var(--text-muted));
+    text-shadow: 0 0 10px color-mix(in srgb, var(--interactive-accent) 55%, transparent);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: all;
+    user-select: none;
+    cursor: text;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    /* Left padding since pill overflow:hidden replaces outer padding */
+    padding-left: 10px;
+  }
+
+  /* ── Title input ── */
+  .toolbar-bar--mobile .toolbar-title-input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid
+      color-mix(in srgb, var(--interactive-accent) 60%, transparent);
+    color: color-mix(
+      in srgb, var(--interactive-accent) 78%, var(--text-muted)
+    );
+    font-family: var(--font-interface);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    outline: none;
+    padding: 0 2px 0 10px;
+    caret-color: var(--interactive-accent);
+    min-height: 44px;
+  }
+
+  /* ── Divider ── */
+  .toolbar-bar--mobile .toolbar-divider {
+    width: 1px;
+    height: 20px;
+    flex-shrink: 0;
+    margin: 0 1px;
+    background: color-mix(in srgb, var(--interactive-accent) 28%, transparent);
+    border-radius: 1px;
+  }
+
+  /* ── Nav group ── */
+  .toolbar-bar--mobile .toolbar-nav {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 0;
+    flex-shrink: 0;
+  }
+
+  /* ── Buttons ── */
+  .toolbar-bar--mobile .toolbar-btn {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    min-width:  44px;
+    min-height: 44px;
+    padding: 0 6px;
+    border-radius: 0; /* pill clips edges — no need for button radius */
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    text-decoration: none !important;
+    color: color-mix(
+      in srgb, var(--interactive-accent) 88%, var(--text-normal)
+    ) !important;
+    white-space: nowrap;
+    transition: background 0.18s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .toolbar-bar--mobile .toolbar-btn:active {
+    background: color-mix(in srgb, var(--interactive-accent) 20%, transparent);
+  }
+
+  .toolbar-bar--mobile .toolbar-btn svg {
+    width:  18px;
+    height: 18px;
+    flex-shrink: 0;
+    stroke: var(--interactive-accent);
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    filter: drop-shadow(
+      0 0 4px color-mix(in srgb, var(--interactive-accent) 65%, transparent)
+    );
+  }
+
+  /* ── Labels suppressed on mobile ── */
+  .toolbar-bar--mobile .toolbar-btn-label {
+    display: none !important;
+  }
+
+  /* ── Seek buttons — more prominent ── */
+  /* Tighter horizontal footprint than the 44px default so the prev/next arrows
+     sit closer together, balancing the day-name breadcrumb (daily seek mode).
+     Full 44px tap HEIGHT is preserved; only the width is trimmed. */
+  .toolbar-bar--mobile .toolbar-btn--seek {
+    min-width:  36px;
+    min-height: 44px;
+    padding-left:  2px;
+    padding-right: 2px;
+  }
+
+  .toolbar-bar--mobile .toolbar-btn--seek svg {
+    width:  20px;
+    height: 20px;
+    filter: drop-shadow(0 0 6px var(--interactive-accent));
+  }
+
+  .toolbar-bar--mobile .toolbar-btn--seek:active {
+    background: color-mix(in srgb, var(--interactive-accent) 25%, transparent);
+  }
+
+  /* ── Drawer trigger ── */
+  .toolbar-bar--mobile .toolbar-drawer-trigger {
+    min-width:  40px;
+    min-height: 44px;
+    padding: 0 4px;
+    color: color-mix(in srgb, var(--interactive-accent) 88%, var(--text-normal)); /* was inheriting white currentColor → the ☰ read as the odd-white-icon-out; match the seek/nav accent */
+    border-radius: 0; /* pill clips edges */
+    border: none;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background 0.18s ease;
+  }
+
+  .toolbar-bar--mobile .toolbar-drawer-trigger:active {
+    background: color-mix(in srgb, var(--interactive-accent) 20%, transparent);
+  }
+
+  .toolbar-bar--mobile .toolbar-drawer-trigger svg {
+    width:  18px;
+    height: 18px;
+    stroke: var(--interactive-accent);
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    filter: drop-shadow(
+      0 0 4px color-mix(in srgb, var(--interactive-accent) 65%, transparent)
+    );
+  }
+
+  /* The hamburger (☰) stays static on open — no rotate/flip. (Previously the
+     ⊞ grid icon spun 180° when the drawer opened.) */
+
+  /* F6 — properties chevron at the pill's right edge. Chevron-up at rest;
+     flips 180° when the properties sheet is open (user-requested, the inverse
+     of the desktop chevron). */
+  .toolbar-bar--mobile .toolbar-fm-chevron-m {
+    min-width: 38px; min-height: 44px; padding: 0 4px; border-radius: 0;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .toolbar-bar--mobile .toolbar-fm-chevron-m:active { background: color-mix(in srgb, var(--interactive-accent) 20%, transparent); }
+  .toolbar-bar--mobile .toolbar-fm-chevron-m svg {
+    width: 18px; height: 18px; stroke: var(--interactive-accent); fill: none;
+    stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+    transition: transform 0.2s ease;
+  }
+  .toolbar-bar--mobile .toolbar-fm-chevron-m.toolbar-fm-chevron--open svg { transform: rotate(180deg); }
+
+  /* ── Hub drawer ── */
+  .toolbar-drawer {
+    position: fixed;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    left: 50%;
+    transform: translateX(-50%) translateY(0);
+    z-index: 10;
+    width: max-content;
+    max-width: calc(100% - 32px);
+    box-sizing: border-box;
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    border-radius: 18px;
+    border: 1px solid color-mix(
+      in srgb, var(--interactive-accent) 30%, transparent
+    );
+    background: color-mix(
+      in srgb, var(--background-primary) 88%, transparent
+    );
+    backdrop-filter: blur(14px) saturate(1.4);
+    -webkit-backdrop-filter: blur(14px) saturate(1.4);
+    box-shadow:
+      0  2px 16px -2px color-mix(in srgb, var(--interactive-accent) 35%, transparent),
+      0  6px 32px -4px color-mix(in srgb, var(--interactive-accent) 15%, transparent);
+    transition:
+      opacity      0.2s cubic-bezier(0.4, 0, 0.2, 1),
+      transform    0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .toolbar-drawer.toolbar-drawer--hidden {
+    opacity: 0;
+    transform: translateX(-50%) translateY(12px);
+    pointer-events: none;
+  }
+
+  .toolbar-drawer-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 9;
+    background: transparent;
+  }
+
+  .toolbar-drawer-item {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    background: transparent;
+    cursor: pointer;
+    text-decoration: none !important;
+    color: color-mix(
+      in srgb, var(--interactive-accent) 88%, var(--text-normal)
+    ) !important;
+    transition: background 0.15s ease;
+    -webkit-tap-highlight-color: transparent;
+    min-height: 44px;
+  }
+
+  .toolbar-drawer-item:active {
+    background: color-mix(in srgb, var(--interactive-accent) 15%, transparent);
+  }
+
+  .toolbar-drawer-item svg {
+    width:  18px;
+    height: 18px;
+    flex-shrink: 0;
+    stroke: var(--interactive-accent);
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    filter: drop-shadow(
+      0 0 4px color-mix(in srgb, var(--interactive-accent) 55%, transparent)
+    );
+  }
+
+  .toolbar-drawer-item-label {
+    font-family: var(--font-interface);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--interactive-accent) 88%, var(--text-normal));
+    text-shadow: 0 0 7px color-mix(
+      in srgb, var(--interactive-accent) 45%, transparent
+    );
+  }
+
+  /* ── Content padding ── */
+  /* Same :not(.dashboard)/main-splash gap as the desktop-scoped rule above —
+     without excluding main-splash too, Main.md's (empty) sizer was picking
+     up this rule's 120px+safe-area padding-bottom, reserved for real
+     toolbar notes to clear the mobile pill bar, that a splash note doesn't
+     need since splash-container isn't nested inside the sizer at all. */
+  .workspace-leaf-content:has(.toolbar:not(.dashboard):not(.main-splash)) .markdown-preview-sizer,
+  .workspace-leaf-content:has(.toolbar:not(.dashboard):not(.main-splash)) .markdown-source-view .cm-sizer {
+    padding-top:    0   !important;
+    padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+} /* end @media mobile */
+
+/* ============================================================
+   CALENDAR  (Calendar.md · cssclass "calendar" · toolbar-mode: calendar)
+   Ports the hi-fi mockup into the Glass theme. Every accent surface reads
+   var(--interactive-accent) — the value applyAccent() tweens by solar time —
+   so the calendar breathes day→night with the rest of the vault. Glow is
+   reserved for today's ring, the active view tab, full moons and the streak
+   number (Fable's glow-discipline). Exactly one backdrop-filter surface per
+   region: the outer body owns the blur; inner panels use flat translucency.
+   ============================================================ */
+
+/* The calendar is full-bleed, so the (empty) note body + inline title must not
+   occupy space above it — AND its READING-mode Pixel Banner must still render
+   behind it. This started as a blanket `display:none` on the whole
+   .markdown-preview-view, but Pixel Banner injects its reading-mode banner
+   (.pixel-banner-image) into that very subtree (.markdown-preview-sizer; see
+   pexels-banner main.js updateBanner()'s isReadingView container branch), so
+   hiding the view also hid the banner — it stayed built-but-invisible. (That's
+   why an example banner showed in edit/source mode, whose banner lives in the
+   untouched .cm-sizer, but never in reading/calendar mode.)
+   The fix: keep .markdown-preview-view rendered (so its banner renders) but pin
+   it as an OUT-OF-FLOW absolute backdrop so it reserves zero height. Two earlier
+   attempts and why they were wrong, both caught on-device:
+     1. Just un-hiding + collapsing it (min-height:0): .markdown-preview-view is
+        the banner's offsetParent (position:relative) AND defaults to
+        overflow:auto, so a collapsed box CLIPS its own 350px absolute banner
+        child down to ~32px (DevTools 2026-07-23: banner computedH=350, ~32px
+        visible).
+     2. Leaving it in normal flow: even collapsed, its box (sizer padding /
+        pexels' --pixel-banner-content-start reservation, plus a ~38px offset)
+        put ~102px of dead space above the calendar — and by a per-view-varying
+        amount, so the calendar's y-position drifted between month/week/day/year
+        (DevTools 2026-07-23: preview-view offTop=38 h=64 → aether-cal offTop=102,
+        with the reading-view NOT centering: display=flex column, justify=normal).
+   position:absolute removes it from flow entirely, so .aether-cal is the first
+   flow child and sits at the top consistently (banner present or not, every
+   view). Pinned to top:0 it still renders the banner behind the calendar;
+   overflow:visible keeps the full 350px banner from being clipped;
+   pointer-events:none lets clicks fall through to the calendar; and no explicit
+   z-index is set, so preview-view forms no stacking context and the banner's
+   z-index:-1 still escapes up to .view-content's `isolation:isolate` context to
+   paint behind the translucent .aether-cal (same mechanism Main.md's splash
+   relies on — see main.js's moonWrapper z-index:3 comment). Inline title stays
+   hidden via the `.toolbar .inline-title` rule near the top of this file. */
+.markdown-reading-view:has(> .aether-cal) > .markdown-preview-view {
+  position: absolute !important;
+  inset: 0 0 auto 0;           /* top/left/right:0; bottom:auto */
+  min-height: 0 !important;
+  overflow: visible !important;
+  pointer-events: none !important;
+}
+
+/* ── Toolbar-folded chrome (desktop toolbar-mode: calendar) ── */
+.toolbar-cal-today {
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: color-mix(in srgb, var(--interactive-accent) 88%, var(--text-normal));
+}
+.toolbar-cal-today:hover { background: color-mix(in srgb, var(--interactive-accent) 12%, transparent); }
+.toolbar-cal-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--background-primary) 60%, transparent);
+  border: 1px solid color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+}
+.toolbar-cal-tab {
+  cursor: pointer;
+  padding: 4px 12px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--interactive-accent) 65%, var(--text-muted));
+  transition: color 0.18s ease, background 0.18s ease;
+}
+.toolbar-cal-tab:hover { color: var(--text-normal); }
+.toolbar-cal-tab.is-on {
+  color: var(--text-on-accent, #0e0d17);
+  background: var(--interactive-accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--interactive-accent) 45%, transparent);
+}
+
+/* ── Root ── */
+.aether-cal {
+  /* F4: was color-mix(in srgb, var(--background-primary) 80%, transparent)
+     — a no-op (see the shared "pill glass" comment above .toolbar-bar's
+     desktop rule for why) that left panels with no tint of their own.
+     Now inherits the desktop toolbar-bar's exact tone directly; the
+     mobile variant below swaps it for the mobile pill's tone instead. */
+  --cal-panel:  var(--pill-glass);
+  --cal-line:   color-mix(in srgb, var(--interactive-accent) 8%, transparent);
+  --cal-border: color-mix(in srgb, var(--interactive-accent) 22%, transparent);
+  box-sizing: border-box;
+  width: 100%;          /* fill the reading-view width instead of shrink-wrapping
+                           to content — without this the overflow-x:auto year
+                           grid collapses and views size to their content. */
+  max-width: 1060px;
+  margin: 0 auto;
+  padding: 52px 28px 60px;
+  color: var(--text-normal);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+.aether-cal--mobile {
+  /* F4: on mobile the calendar's own panels sit on the same screen as
+     the mobile pill (not the desktop bar), so match --pill-glass-mobile
+     instead of the desktop tone above. The protected
+     .aether-cal--mobile .aether-cal-week rule (below) already zeroes its
+     own background out, so this has no effect there. */
+  --cal-panel: var(--pill-glass-mobile);
+  /* F1: extra TOP clearance (64px → 80px) so the ‹/› seek chevrons clear the
+     native floating header buttons and stay tappable. Side padding kept modest
+     (20px) — centers the content without hugging the edges while still filling
+     most of the width. Bottom keeps its pill-clearance calc. */
+  padding: calc(env(safe-area-inset-top, 0px) + 80px) 20px calc(120px + env(safe-area-inset-bottom, 0px));
+}
+.aether-cal *, .toolbar-cal-sheet * { box-sizing: border-box; }
+
+/* ── Body header (‹ month › + mobile view tabs) ── */
+.aether-cal-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.aether-cal-nav { display: flex; align-items: center; gap: 12px; }
+.aether-cal-arrow {
+  width: 34px; height: 34px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 10px;
+  border: 1px solid var(--cal-border);
+  color: var(--interactive-accent);
+  font-size: 17px;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.18s ease;
+}
+.aether-cal-arrow:hover { background: color-mix(in srgb, var(--interactive-accent) 12%, transparent); }
+.aether-cal-title {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-shadow: 0 0 18px color-mix(in srgb, var(--interactive-accent) 30%, transparent);
+}
+/* cssfix 2026-11-09: line 2 of the header readout (main.js) inherited the uppercase meant for line 1.
+   Size, colour, shadow and letter-spacing stay with main.js's calendar CSS. */
+.aether-cal-title .aether-cal-title-sub { text-transform: none; }
+.aether-cal-tools { margin-left: auto; display: flex; gap: 4px; align-items: center; }
+.aether-cal-viewtab {
+  cursor: pointer;
+  padding: 5px 11px;
+  border-radius: 9px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--interactive-accent) 65%, var(--text-muted));
+  border: 1px solid transparent;
+}
+.aether-cal-viewtab.is-on {
+  color: var(--text-on-accent, #0e0d17);
+  background: var(--interactive-accent);
+}
+/* Mobile "Today" chip in the in-body header (mobile Today no-op fix) — an
+   ACTION, not a view state, so it never takes .is-on; a hairline border keeps
+   it legible as a button next to the plain view tabs. */
+.aether-cal-todaytab {
+  color: color-mix(in srgb, var(--interactive-accent) 85%, var(--text-normal));
+  border-color: color-mix(in srgb, var(--interactive-accent) 30%, transparent);
+}
+.aether-cal-todaytab:active { background: color-mix(in srgb, var(--interactive-accent) 14%, transparent); }
+
+/* ── Shared glass card ── */
+.aether-cal-month,
+.aether-cal-agenda,
+.aether-cal-yeargrid,
+.aether-cal-ghwrap,
+.aether-cal-daymain,
+.aether-cal-weekscroll,
+.aether-cal-yearwrap {
+  border-radius: 16px;
+  border: 1px solid var(--cal-border);
+  background: var(--cal-panel);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow:
+    0 2px 16px -2px color-mix(in srgb, var(--interactive-accent) 22%, transparent),
+    0 14px 52px -8px color-mix(in srgb, var(--interactive-accent) 8%, transparent);
+}
+
+/* ── MONTH ── */
+.aether-cal-month {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  overflow: hidden;
+}
+.aether-cal-dow {
+  text-align: center;
+  padding: 10px 0 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--interactive-accent) 55%, var(--text-muted));
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+}
+.aether-cal-cell {
+  position: relative;
+  min-height: 94px;
+  padding: 8px 9px;
+  cursor: pointer;
+  box-shadow:
+    inset -1px 0 0 var(--cal-line),
+    inset 0 -1px 0 var(--cal-line);
+  transition: background 0.15s ease;
+}
+.aether-cal-cell:hover { background: color-mix(in srgb, var(--interactive-accent) 7%, transparent); }
+.aether-cal-cell--pad { cursor: default; background: color-mix(in srgb, var(--background-primary) 35%, transparent); }
+/* cssfix 2026-11-09: :not(.is-jump) so clickable neighbouring-month dates keep main.js's hover tint. */
+.aether-cal-cell--pad:not(.is-jump):hover { background:color-mix(in srgb, var(--background-primary) 35%, transparent); }
+.aether-cal-cell.is-sel  { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--interactive-accent) 45%, transparent); }
+.aether-cal-cell.is-today {
+  box-shadow:
+    inset 0 0 0 1.5px var(--interactive-accent),
+    inset 0 0 18px -6px var(--interactive-accent);
+}
+.aether-cal-cell-top { display: flex; align-items: center; justify-content: space-between; }
+.aether-cal-num { font-size: 13.5px; font-weight: 600; color: var(--text-muted); }
+.aether-cal-cell.is-today .aether-cal-num {
+  color: var(--interactive-accent);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--interactive-accent) 70%, transparent);
+}
+/* cssfix 2026-11-09: was var(--background-primary) = Obsidian's base-00, which is white in light mode,
+   so the day number nearly vanished on strong heat cells under the yellow day accent. Dark ink reads
+   on both accents in both themes. */
+.aether-cal-cell.is-heat-strong .aether-cal-num { color: #0e0d17; }
+/* Adjacent-month numerals on leading/trailing boundary (pad) cells — clearly
+   subordinate to in-month numbers so they read as "quiet reference" dates. */
+.aether-cal-num--adj {
+  color: var(--text-muted);
+  opacity: 0.4;
+  font-weight: 500;
+}
+.aether-cal-dots { display: flex; gap: 4px; margin-top: 7px; flex-wrap: wrap; }
+.aether-cal-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; flex: none; }
+/* Status key swatch in the legend (the only remaining use of the old adjacent
+   status dot — see the concentric blip below for the in-grid indicator). */
+.aether-cal-dot--status { width: 5px; height: 5px; margin-left: -2px; align-self: center; }
+/* The universal "dot-within-a-dot" blip (month cells, agenda chips, day rail,
+   mobile widget agenda). Outer disc = TYPE color, inner dot = STATUS color (set
+   inline by calBlip); items with no status are just the plain type disc, so every
+   blip keeps this uniform outer diameter regardless of whether status is set. The
+   ~2px ring of type color left around the inner is what frames the status core. */
+/* Outer + inner MUST share parity (both odd here: 9/5 desktop, 7/3 mobile) so the
+   flex-centered inner lands on a whole pixel — a mismatched pair (e.g. 10/5)
+   centers on a half-pixel and the ring renders thicker on one side (off-kilter).
+   Both keep a clean 2px type ring around the status core. */
+.aether-cal-dot--concentric {
+  width: 11px; height: 11px;   /* matches the moon glyph — desktop has the room */
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.aether-cal-dot-inner { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+/* Mobile: blips were oversized and collided with the day's task pill — shrink
+   the concentric footprint (and tighten the row) so up to 4 pips clear it.
+   margin-top raises the row so it sits clear of the pill. */
+.is-mobile .aether-cal-dot--concentric { width: 7px; height: 7px; }
+.is-mobile .aether-cal-dot-inner { width: 3px; height: 3px; }
+.is-mobile .aether-cal-dots { gap: 3px; margin-top: 1px; }
+.aether-cal-moon {
+  width: 11px; height: 11px; border-radius: 50%;
+  display: inline-block; flex: none;
+  border: 1px solid color-mix(in srgb, var(--interactive-accent) 55%, transparent);
+}
+.aether-cal-moon--full {
+  background: radial-gradient(circle at 35% 35%, #fdf8e2, var(--interactive-accent));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--interactive-accent) 60%, transparent);
+}
+.aether-cal-moon--new { background: var(--background-primary); }
+.aether-cal-taskpill {
+  position: absolute; bottom: 7px; right: 8px;
+  font-size: 9.5px; font-weight: 700; letter-spacing: 0.05em;
+  padding: 1px 6px; border-radius: 7px;
+  color: color-mix(in srgb, var(--interactive-accent) 90%, var(--text-normal));
+  background: color-mix(in srgb, var(--interactive-accent) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--interactive-accent) 30%, transparent);
+}
+.aether-cal-nonote {
+  position: absolute; bottom: 9px; left: 9px;
+  width: 5px; height: 5px; border-radius: 50%;
+  border: 1px dashed color-mix(in srgb, var(--text-muted) 55%, transparent);
+}
+
+/* ── Legend + heat toggle ── */
+.aether-cal-legend {
+  display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
+  margin-top: 12px;
+  font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--text-muted);
+}
+.aether-cal-legend-item { display: flex; align-items: center; gap: 5px; }
+/* Status-colors FR — thin divider between the type key and the status key */
+.aether-cal-legend-sep {
+  width: 1px; height: 12px; flex: none;
+  background: color-mix(in srgb, var(--text-muted) 35%, transparent);
+}
+/* One icon for both phases: full on one side of a diagonal, new on the other. */
+.aether-cal-legend-moon::before {
+  content: ""; width: 10px; height: 10px; border-radius: 50%; flex: none; box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--interactive-accent) 55%, transparent);
+  background: linear-gradient(135deg, #fdf8e2 0%, var(--interactive-accent) 50%, var(--background-primary) 50%);
+}
+.aether-cal-legend-moon { padding-right: 10px; border-right: 1px solid color-mix(in srgb, var(--text-muted) 35%, transparent); }
+.aether-cal-chip {
+  cursor: pointer;
+  margin-left: auto;
+  padding: 3px 10px; border-radius: 8px;
+  border: 1px solid var(--cal-border);
+  color: color-mix(in srgb, var(--interactive-accent) 80%, var(--text-normal));
+}
+.aether-cal-chip.is-on { background: var(--interactive-accent); color: var(--text-on-accent, #0e0d17); border-color: transparent; }
+
+/* ── Agenda strip ── */
+.aether-cal-agenda {
+  margin-top: 18px; padding: 14px 18px;
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none;
+}
+.aether-cal-agenda-label {
+  font-size: 12px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase;
+  color: color-mix(in srgb, var(--interactive-accent) 82%, var(--text-normal));
+}
+.aether-cal-agenda-items { display: flex; gap: 8px; flex-wrap: wrap; flex: 1; }
+.aether-cal-agenda-chip {
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 11px; border-radius: 9px;
+  font-size: 12px; color: var(--text-normal); cursor: pointer;
+  background: color-mix(in srgb, var(--background-primary) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+}
+.aether-cal-agenda-chip:hover { border-color: var(--cal-border); }
+.aether-cal-agenda-empty { font-size: 12px; color: var(--text-muted); font-style: italic; }
+.aether-cal-agenda-actions { display: flex; gap: 8px; }
+.aether-cal-btn {
+  cursor: pointer;
+  padding: 6px 13px; border-radius: 10px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  color: color-mix(in srgb, var(--interactive-accent) 88%, var(--text-normal));
+  border: 1px solid color-mix(in srgb, var(--interactive-accent) 32%, transparent);
+  transition: background 0.18s ease, box-shadow 0.18s ease;
+}
+.aether-cal-btn:hover { background: color-mix(in srgb, var(--interactive-accent) 11%, transparent); }
+.aether-cal-btn--primary {
+  color: var(--text-on-accent, #0e0d17);
+  background: var(--interactive-accent);
+  border-color: transparent;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--interactive-accent) 40%, transparent);
+}
+.aether-cal-btn--primary:hover { box-shadow: 0 0 14px color-mix(in srgb, var(--interactive-accent) 55%, transparent); background: var(--interactive-accent); }
+
+/* ── WEEK ── */
+/* Theme C — vertical scroll container for a busy week. Bounds height so the
+   week scrolls internally rather than blowing out the page; overscroll-behavior
+   keeps a scroll at its edge from chaining to the page / mobile pill.
+   The scroll container IS the panel (border/bg/shadow via the card group above,
+   its own padding is the grid inset) so the scrollbar sits INSIDE the panel —
+   mirroring day view, where .aether-cal-dayscroll scrolls inside .aether-cal-daymain.
+   (Previously the panel was on the inner .aether-cal-week and the scrollbar fell
+   outside it.) */
+.aether-cal-weekscroll {
+  max-height: min(64vh, 680px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+}
+.aether-cal-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; }
+.aether-cal-weekcol { display: flex; flex-direction: column; gap: 8px; border-radius: 12px; padding: 2px; transition: background 0.15s ease; }
+.aether-cal-weekcol.is-drop { background: color-mix(in srgb, var(--interactive-accent) 12%, transparent); }
+
+/* D — desktop weekly time-graph (the day view's hourly grid ×7). Rendered only
+   when !IS_MOBILE, so these are unscoped (the elements only exist on desktop). */
+.aether-cal-weekgraph { position: relative; min-width: 660px; }
+.aether-cal-weekgraph-head { position: sticky; top: 0; z-index: 4; display: flex; padding-bottom: 6px; margin-bottom: 4px; background: var(--cal-panel); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--interactive-accent) 18%, transparent); }
+.aether-cal-weekgraph-gutspace { width: 46px; flex: none; }
+.aether-cal-weekgraph-dayhead { flex: 1; text-align: center; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); cursor: pointer; padding: 3px 0; border-radius: 7px; }
+.aether-cal-weekgraph-dayhead:hover { color: var(--interactive-accent); background: color-mix(in srgb, var(--interactive-accent) 8%, transparent); }
+.aether-cal-weekgraph-dayhead.is-today { color: var(--interactive-accent); }
+.aether-cal-weekgraph-body { position: relative; }
+.aether-cal-weekgraph-line { position: absolute; left: 46px; right: 0; height: 0; box-shadow: inset 0 -1px 0 var(--cal-line); pointer-events: none; }
+.aether-cal-weekgraph-hour { position: absolute; left: 0; width: 46px; font-size: 9.5px; font-weight: 600; color: var(--text-muted); padding-left: 6px; transform: translateY(-2px); pointer-events: none; }
+.aether-cal-weekgraph-lane { position: absolute; top: 0; bottom: 0; box-shadow: inset 1px 0 0 color-mix(in srgb, var(--interactive-accent) 8%, transparent); }
+.aether-cal-weekgraph-lane.is-today { background: color-mix(in srgb, var(--interactive-accent) 4%, transparent); }
+.aether-cal-weekgraph-block { position: absolute; left: 2px; right: 2px; min-height: 15px; padding: 1px 6px; display: block; overflow: hidden; }
+.aether-cal-weekgraph-block .aether-cal-block-title { font-size: 11px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aether-cal-weekgraph-untimed { position: absolute; left: 2px; right: 2px; height: 16px; line-height: 15px; font-size: 10px; padding: 0 5px; border-left: 2px solid var(--interactive-accent); border-radius: 5px; background: color-mix(in srgb, var(--background-primary) 68%, transparent); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: grab; }
+.aether-cal-weekhead {
+  text-align: center; padding: 8px 0; border-radius: 12px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  border: 1px solid var(--cal-border);
+  color: color-mix(in srgb, var(--interactive-accent) 65%, var(--text-muted));
+  background: color-mix(in srgb, var(--background-primary) 50%, transparent);
+}
+.aether-cal-weekhead.is-today {
+  color: var(--interactive-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 10%, transparent);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--interactive-accent) 40%, transparent);
+}
+.aether-cal-block {
+  padding: 8px 10px; border-radius: 11px; cursor: grab;
+  background: color-mix(in srgb, var(--background-primary) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--interactive-accent) 16%, transparent);
+  border-left: 2px solid var(--interactive-accent);
+  transition: border-color 0.18s ease;
+}
+.aether-cal-block:hover { border-color: color-mix(in srgb, var(--interactive-accent) 45%, transparent); }
+.aether-cal-block.is-dragging { opacity: 0.35; }
+.aether-cal-block-title { font-size: 12.5px; color: var(--text-normal); line-height: 1.25; }
+.aether-cal-block-kind { font-size: 9px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); margin-top: 3px; }
+.aether-cal-block--drag {
+  position: fixed; z-index: 1000; pointer-events: none; opacity: 0.9;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+}
+.aether-cal-weekadd {
+  min-height: 30px; display: flex; align-items: center; justify-content: center;
+  border-radius: 11px; cursor: pointer; font-size: 14px;
+  border: 1px dashed color-mix(in srgb, var(--text-muted) 35%, transparent);
+  color: var(--text-muted);
+  transition: color 0.18s ease, border-color 0.18s ease;
+}
+.aether-cal-weekadd:hover { color: var(--interactive-accent); border-color: color-mix(in srgb, var(--interactive-accent) 45%, transparent); }
+.aether-cal-hint { margin-top: 14px; font-size: 11px; color: var(--text-muted); }
+
+/* ── DAY ── */
+.aether-cal-daywrap { display: flex; gap: 16px; align-items: flex-start; }
+.aether-cal-daymain { flex: 1; overflow: hidden; }
+.aether-cal-dayhead {
+  display: flex; align-items: baseline; gap: 10px; padding: 12px 16px;
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+}
+.aether-cal-day-label { font-size: 12px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: color-mix(in srgb, var(--interactive-accent) 82%, var(--text-normal)); }
+.aether-cal-day-hint { font-size: 10px; color: var(--text-muted); }
+/* Theme C — the full 24h grid (24×52px = 1248px) scrolls inside this bounded
+   container instead of expanding the page; dayhead above stays pinned.
+   overscroll-behavior: contain stops an edge scroll from chaining to the page
+   or (on mobile) the toolbar pill scroll. */
+.aether-cal-dayscroll {
+  max-height: min(60vh, 620px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.aether-cal-daygrid { position: relative; user-select: none; }
+.aether-cal-dayrow { display: flex; height: 52px; box-shadow: inset 0 -1px 0 var(--cal-line); }
+.aether-cal-dayhour { width: 56px; flex: none; padding: 4px 0 0 14px; font-size: 10px; font-weight: 600; color: var(--text-muted); box-shadow: inset -1px 0 0 color-mix(in srgb, var(--interactive-accent) 12%, transparent); }
+.aether-cal-daylane { flex: 1; }
+.aether-cal-daylayer { position: absolute; inset: 0; }
+.aether-cal-daylayer.is-drop { background: color-mix(in srgb, var(--interactive-accent) 6%, transparent); }
+.aether-cal-dayblock {
+  position: absolute; left: 68px; right: 14px;
+  min-height: 24px;   /* A: floor so sub-slot (<15m) blocks stay legible instead of clipping to a sliver */
+  padding: 3px 10px; display: flex; align-items: center; gap: 9px;
+  border-radius: 9px; cursor: grab; overflow: hidden;
+  background: color-mix(in srgb, var(--background-primary) 74%, transparent);
+  border: 1px solid color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+  border-left: 2px solid var(--interactive-accent);
+  transition: border-color 0.18s ease;
+}
+/* A: in narrow overlap columns, drop the grip + time so the title has room */
+.aether-cal-dayblock.is-narrow { gap: 4px; padding: 3px 7px; }
+.aether-cal-dayblock.is-narrow .aether-cal-dayblock-grip,
+.aether-cal-dayblock.is-narrow .aether-cal-dayblock-time { display: none; }
+.aether-cal-dayblock:hover { border-color: color-mix(in srgb, var(--interactive-accent) 45%, transparent); }
+.aether-cal-dayblock.is-dragging { box-shadow: 0 0 16px color-mix(in srgb, var(--interactive-accent) 50%, transparent), 0 8px 24px rgba(0,0,0,0.5); }
+.aether-cal-dayblock-grip { color: var(--text-faint); font-size: 11px; letter-spacing: -1.5px; flex: none; }
+.aether-cal-dayblock-title { font-size: 12.5px; color: var(--text-normal); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aether-cal-dayblock-time { margin-left: auto; flex: none; font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; color: color-mix(in srgb, var(--interactive-accent) 75%, var(--text-muted)); }
+.aether-cal-dayrail { width: 236px; flex: none; display: flex; flex-direction: column; gap: 9px; }
+.aether-cal-rail-h { font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: color-mix(in srgb, var(--interactive-accent) 70%, var(--text-muted)); padding-bottom: 6px; box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--interactive-accent) 16%, transparent); }
+.aether-cal-rail-empty { font-size: 11px; color: var(--text-muted); font-style: italic; }
+.aether-cal-rail-item { display: flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 9px; font-size: 12px; color: var(--text-normal); cursor: pointer; background: color-mix(in srgb, var(--background-primary) 62%, transparent); border: 1px solid color-mix(in srgb, var(--interactive-accent) 14%, transparent); }
+.aether-cal-rail-unsched { display: flex; align-items: center; gap: 7px; padding: 7px 11px; border-radius: 9px; cursor: grab; font-size: 12px; color: var(--text-muted); border: 1px dashed color-mix(in srgb, var(--text-muted) 40%, transparent); }
+.aether-cal-rail-unsched:hover { border-color: color-mix(in srgb, var(--interactive-accent) 40%, transparent); }
+/* E — Day|Vault scope filter on the Unscheduled rail header */
+.aether-cal-rail-h--filter { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.aether-cal-rail-scope { display: flex; gap: 3px; flex: none; }
+.aether-cal-scope-chip { font-size: 9px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; padding: 2px 7px; border-radius: 7px; cursor: pointer; color: var(--text-muted); border: 1px solid color-mix(in srgb, var(--interactive-accent) 16%, transparent); }
+.aether-cal-scope-chip.is-on { background: var(--interactive-accent); color: var(--text-on-accent, #0e0d17); border-color: transparent; }
+
+/* ── YEAR ── */
+.aether-cal-yearwrap { padding: 22px 24px; }
+.aether-cal-streak { display: flex; align-items: baseline; gap: 14px; margin-bottom: 16px; }
+.aether-cal-streak-num { font-size: 13px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: color-mix(in srgb, var(--interactive-accent) 82%, var(--text-normal)); text-shadow: 0 0 10px color-mix(in srgb, var(--interactive-accent) 45%, transparent); }
+.aether-cal-streak-sub { font-size: 11px; color: var(--text-muted); }
+.aether-cal-yearswitch { display: flex; gap: 4px; margin-bottom: 14px; }
+.aether-cal-yearswitch .aether-cal-chip { margin-left: 0; }
+.aether-cal-yeargrid { display: flex; flex-direction: column; gap: 5px; padding: 6px 4px; border: none; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; }
+.aether-cal-yearrow { display: flex; gap: 5px; align-items: center; }
+.aether-cal-yearmon { width: 30px; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.aether-cal-yearcell { flex: 1; max-width: 22px; aspect-ratio: 1; border-radius: 4px; cursor: pointer; border: 1px solid color-mix(in srgb, var(--interactive-accent) 10%, transparent); }
+.aether-cal-yearcell.is-today { outline: 1.5px solid var(--interactive-accent); outline-offset: -1px; }
+.aether-cal-yearmoon { margin-left: 8px; display: flex; gap: 4px; }
+.aether-cal-yearmoon .aether-cal-moon { width: 9px; height: 9px; }
+.aether-cal-yearscale { margin-top: 14px; font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+/* contribution */
+/* width:100% — this is a nested scroll container; without a definite width of its
+   own it collapses in the shrink-prone chain (the .aether-cal width:100% fix only
+   covers the non-scroll views). min-width:max-content on the rows guarantees the
+   fixed 17px cells lay out full-width and the wrap scrolls horizontally. */
+.aether-cal-ghwrap { padding: 18px 20px; overflow-x: auto; width: 100%; }
+.aether-cal-ghmoons, .aether-cal-ghrow { display: flex; gap: 3px; align-items: center; min-width: max-content; }
+.aether-cal-ghmoons { margin-bottom: 4px; }
+.aether-cal-ghlabelpad, .aether-cal-ghlabel { width: 38px; flex: none; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.aether-cal-ghrow { margin-bottom: 3px; }
+.aether-cal-ghmoon { width: 17px; display: flex; justify-content: center; flex: none; }
+.aether-cal-ghcell { width: 17px; height: 17px; flex: none; border-radius: 4px; cursor: pointer; border: 1px solid color-mix(in srgb, var(--interactive-accent) 10%, transparent); }
+.aether-cal-ghcell.is-today { outline: 1.5px solid var(--interactive-accent); outline-offset: -1px; }
+
+/* Mobile: single column, view tabs sit under the nav, day view stacks. */
+.aether-cal--mobile .aether-cal-head { gap: 10px; margin-bottom: 14px; }
+.aether-cal--mobile .aether-cal-title { font-size: 22px; }
+.aether-cal--mobile .aether-cal-tools { width: 100%; margin-left: 0; }
+.aether-cal--mobile .aether-cal-cell { min-height: 62px; }
+.aether-cal--mobile .aether-cal-daywrap { flex-direction: column; align-items: stretch; }   /* F1: fill container width — base rule's align-items:flex-start left the day grid content-width & left-aligned */
+.aether-cal--mobile .aether-cal-dayrail { width: 100%; }
+.aether-cal--mobile .aether-cal-agenda { flex-direction: column; align-items: stretch; }
+
+/* BUG 2 — the calendar leaf doesn't satisfy the :has(.toolbar) title-hide rule
+   on mobile, so the native inline title bleeds through above the tab row. Hide
+   it here; the +48px top padding above clears the floating header buttons that
+   were overlapping (and swallowing) the MONTH tab. */
+.workspace-leaf:has(.aether-cal--mobile) .view-header-title-container { display: none !important; }
+
+/* BUG 3 — seven 1fr columns can't fit a phone width and the grid clips instead
+   of scrolling. On mobile lay the week out as horizontally-scrollable columns
+   with a usable min-width (relies on the .aether-cal width:100% fix above so the
+   scroll container has a definite width to scroll within). */
+.aether-cal--mobile .aether-cal-week {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(150px, 1fr);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+  /* B2 panel parity is desktop-only — keep the mobile week the bare horizontal
+     scroller it already was, so the scroll container isn't reshaped. */
+  padding: 0;
+  border: none;
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+.aether-cal--mobile .aether-cal-weekcol { scroll-snap-align: start; }
+/* The desktop week panel now lives on .aether-cal-weekscroll; keep it bare on
+   mobile so the mobile horizontal week scroller isn't reshaped (scroll behavior
+   from the base rule is preserved — only the panel appearance is stripped). */
+.aether-cal--mobile .aether-cal-weekscroll {
+  padding: 0; border: none; background: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  box-shadow: none; border-radius: 0;
+}
+
+/* ── MOBILE PILL DROP-UP (wireframe 1c) ── */
+.toolbar-cal-trigger svg {
+  width: 18px; height: 18px;
+  stroke: var(--interactive-accent); fill: none;
+  stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+/* Desktop seek-nav calendar trigger (Option A, mobile parity): the 18px rule
+   above is sized for the mobile pill; on the desktop bar match the 15px
+   .toolbar-btn svg siblings (this later rule outweighs both by source order). */
+.toolbar-bar .toolbar-cal-trigger svg { width: 15px; height: 15px; }
+.toolbar-cal-sheet {
+  position: fixed;
+  left: 50%;
+  z-index: 11;
+  width: calc(100% - 24px);
+  max-width: 420px;
+  box-sizing: border-box;
+  padding: 12px 14px 14px;
+  border-radius: 20px;
+  border: 1px solid var(--cal-border, color-mix(in srgb, var(--interactive-accent) 22%, transparent));
+  border-top: 1px solid color-mix(in srgb, var(--interactive-accent) 35%, transparent);
+  /* F4: was color-mix(in srgb, var(--background-primary) 88%, transparent)
+     — same no-op bug as --cal-panel above. This sheet is the mobile
+     pill's own drop-up, so it takes --pill-glass-mobile directly rather
+     than going through --cal-panel (it isn't a descendant of .aether-cal,
+     hence the shared token being declared unscoped by DOM position). */
+  background: var(--pill-glass-mobile);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow:
+    0 2px 16px -2px color-mix(in srgb, var(--interactive-accent) 35%, transparent),
+    0 12px 40px -6px color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+  transform: translateX(-50%) translateY(0) scale(1);
+  transform-origin: bottom center;
+  opacity: 1;
+  transition: opacity 0.24s cubic-bezier(0.32, 0.72, 0, 1),
+              transform 0.26s cubic-bezier(0.32, 0.72, 0, 1);
+}
+/* caret growing out of the pill */
+.toolbar-cal-sheet::after {
+  content: ""; position: absolute; bottom: -6px; left: 50%;
+  width: 12px; height: 12px; transform: translateX(-50%) rotate(45deg);
+  background: var(--pill-glass-mobile);
+  border-right: 1px solid var(--cal-border, color-mix(in srgb, var(--interactive-accent) 22%, transparent));
+  border-bottom: 1px solid var(--cal-border, color-mix(in srgb, var(--interactive-accent) 22%, transparent));
+}
+.toolbar-cal-sheet.toolbar-cal-sheet--hidden {
+  opacity: 0;
+  transform: translateX(-50%) translateY(14px) scale(0.97);
+  pointer-events: none;
+}
+.toolbar-cal-sheet-hd { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.toolbar-cal-sheet-arrow { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: var(--interactive-accent); font-size: 16px; cursor: pointer; }
+.toolbar-cal-sheet-arrow:active { background: color-mix(in srgb, var(--interactive-accent) 15%, transparent); }
+.toolbar-cal-sheet-title { flex: 1; text-align: center; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: color-mix(in srgb, var(--interactive-accent) 85%, var(--text-normal)); }
+.toolbar-cal-sheet-close { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 13px; cursor: pointer; }
+/* Widget drop-up "Today" (mobile Today no-op fix) — sits between the › arrow
+   and the maximize glyph; styled like the header's other quiet controls
+   (uppercase micro-label, accent on press), consistent with -agenda-back. */
+.toolbar-cal-sheet-today {
+  flex: none; padding: 4px 7px; border-radius: 8px; cursor: pointer;
+  font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  color: color-mix(in srgb, var(--interactive-accent) 75%, var(--text-muted));
+  white-space: nowrap;
+}
+.toolbar-cal-sheet-today:active { color: var(--interactive-accent); background: color-mix(in srgb, var(--interactive-accent) 12%, transparent); }
+.toolbar-cal-sheet-max { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; color: var(--text-muted); cursor: pointer; border-radius: 8px; }
+.toolbar-cal-sheet-max:active { background: color-mix(in srgb, var(--interactive-accent) 12%, transparent); }
+.toolbar-cal-sheet-max svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.toolbar-cal-sheet-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.toolbar-cal-sheet-dow { text-align: center; font-size: 10px; font-weight: 700; color: var(--text-muted); padding: 2px 0; }
+.toolbar-cal-sheet-cell { position: relative; min-height: 34px; display: flex; align-items: center; justify-content: center; border-radius: 8px; cursor: pointer; }
+.toolbar-cal-sheet-cell--pad { cursor: default; }
+.toolbar-cal-sheet-cell:active { background: color-mix(in srgb, var(--interactive-accent) 12%, transparent); }
+.toolbar-cal-sheet-num { font-size: 13px; color: var(--text-normal); }
+.toolbar-cal-sheet-cell.is-today { box-shadow: inset 0 0 0 1.5px var(--interactive-accent), inset 0 0 12px -5px var(--interactive-accent); }
+.toolbar-cal-sheet-cell.is-today .toolbar-cal-sheet-num { color: var(--interactive-accent); }
+.toolbar-cal-sheet-cell.is-sel { background: color-mix(in srgb, var(--interactive-accent) 18%, transparent); }
+.toolbar-cal-sheet-dot { position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%); width: 4px; height: 4px; border-radius: 50%; }
+.toolbar-cal-sheet-cell.has-moon .toolbar-cal-sheet-num::after { content: "○"; font-size: 7px; vertical-align: super; margin-left: 1px; color: color-mix(in srgb, var(--interactive-accent) 70%, transparent); }
+.toolbar-cal-sheet-cell.has-moon--full .toolbar-cal-sheet-num::after { content: "●"; }
+.toolbar-cal-sheet-strip { margin-top: 10px; padding-top: 8px; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--interactive-accent) 16%, transparent); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.toolbar-cal-sheet-strip-label { font-size: 12px; color: color-mix(in srgb, var(--interactive-accent) 80%, var(--text-normal)); flex: 1; }
+.toolbar-cal-sheet-strip-acts { display: flex; gap: 6px; }
+.toolbar-cal-sheet-btn { padding: 5px 12px; border-radius: 9px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-on-accent, #0e0d17); background: var(--interactive-accent); cursor: pointer; }
+
+/* F3 — in-sheet day-agenda widget */
+.toolbar-cal-agenda-back { flex: none; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: color-mix(in srgb, var(--interactive-accent) 75%, var(--text-muted)); cursor: pointer; padding: 4px 6px; border-radius: 8px; white-space: nowrap; }
+.toolbar-cal-agenda-back:active { color: var(--interactive-accent); }
+/* Vertical overflow scrolls WITHIN the widget; overscroll-behavior:contain
+   keeps a fling from chaining to the page behind the pill. */
+.toolbar-cal-agenda-body { max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; }
+.toolbar-cal-agenda-h { font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: color-mix(in srgb, var(--interactive-accent) 70%, var(--text-muted)); padding: 8px 2px 4px; }
+.toolbar-cal-agenda-empty { font-size: 11px; color: var(--text-muted); font-style: italic; padding: 2px 2px 4px; }
+.toolbar-cal-agenda-row { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 9px; cursor: pointer; }
+.toolbar-cal-agenda-row:active { background: color-mix(in srgb, var(--interactive-accent) 10%, transparent); }
+.toolbar-cal-agenda-time { flex: none; min-width: 74px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.03em; color: color-mix(in srgb, var(--interactive-accent) 75%, var(--text-muted)); }
+.toolbar-cal-agenda-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; }
+.toolbar-cal-agenda-title { flex: 1; font-size: 12.5px; color: var(--text-normal); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* F6 — mobile frontmatter properties drop-up sheet. Reuses the .toolbar-cal-sheet
+   shell/positioning/glass; the row editors are scoped under .toolbar-fm-sheet so
+   they never touch the desktop .toolbar-fm-popup (whose own rules are min-width:768px).
+   Touch-sized inputs, stacked add-row, wrapping read-only JSON (per the proposal). */
+.toolbar-fm-sheet-body { max-height: 52vh; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 9px; margin-top: 6px; }
+.toolbar-fm-sheet .toolbar-fm-row { display: flex; flex-direction: column; gap: 4px; }
+.toolbar-fm-sheet .toolbar-fm-key { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: color-mix(in srgb, var(--interactive-accent) 75%, var(--text-muted)); }
+.toolbar-fm-sheet .toolbar-fm-input { width: 100%; min-height: 40px; box-sizing: border-box; padding: 8px 11px; border-radius: 9px; font-size: 14px; color: var(--text-normal); background: color-mix(in srgb, var(--background-primary) 55%, transparent); border: 1px solid color-mix(in srgb, var(--interactive-accent) 18%, transparent); }
+.toolbar-fm-sheet .toolbar-fm-input:focus { outline: none; border-color: color-mix(in srgb, var(--interactive-accent) 45%, transparent); }
+.toolbar-fm-sheet .toolbar-fm-input--checkbox { width: 26px; height: 26px; min-height: 0; align-self: flex-start; accent-color: var(--interactive-accent); }
+.toolbar-fm-sheet .toolbar-fm-readonly { font-size: 12px; color: var(--text-muted); white-space: normal; word-break: break-word; padding: 4px 0; }
+.toolbar-fm-sheet .toolbar-fm-empty { font-size: 12px; color: var(--text-muted); font-style: italic; }
+.toolbar-fm-sheet .toolbar-fm-add-row { flex-direction: column; gap: 4px; margin-top: 2px; padding-top: 9px; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--interactive-accent) 16%, transparent); }
+
+/* ============================================================
+   AETHER COMMAND v2  (cssclass "aether-command")
+   Full-pane app layout like Calendar.md — desktop only.
+   Removes readable-line-width cap, hides intro callout/title,
+   and eliminates top dead space so the dashboard starts
+   right under the toolbar.
+   ============================================================ */
+@media (min-width: 768px) {
+  /* Make the preview sizer full-width (override readable line width) */
+  .workspace-leaf-content:has(.aether-command) .markdown-preview-sizer,
+  .workspace-leaf-content:has(.aether-command) .markdown-source-view .cm-sizer {
+    max-width: none !important;
+    /* Rail flush with the pane's left edge (owner: "the sidebar isn't actually on the side"). */
+    padding-left: 0 !important;
+    padding-right: 0 !important;   /* dashboard's own scrollbar flush with the pane edge */
+  }
+  /* The Æ badge moved out of the rail into the toolbar's left corner (owner request). */
+  /* The dashboard's icon rail continues the toolbar down the left edge: same glass, and the same
+     neon hairline + glow as .toolbar-bar::after, turned sideways (hairline on the right edge, glow
+     spilling right), on the same flicker so bar and rail pulse together. */
+  /* On the rail itself, not ::after: the rail scrolls (overflow auto), which would clip a
+     pseudo-element's glow, but never clips the element's own box-shadow. */
+  .aether-rail {
+    background: var(--pill-glass);
+    backdrop-filter: blur(14px) saturate(1.4);
+    -webkit-backdrop-filter: blur(14px) saturate(1.4);
+    --glow-on:
+      inset -1px 0 0 color-mix(in srgb, var(--interactive-accent) 20%, transparent),
+      2px 0 16px -2px color-mix(in srgb, var(--interactive-accent) 48%, transparent),
+      6px 0 32px -4px color-mix(in srgb, var(--interactive-accent) 22%, transparent);
+    --glow-dim:
+      inset -1px 0 0 color-mix(in srgb, var(--interactive-accent) 14%, transparent),
+      2px 0 16px -2px color-mix(in srgb, var(--interactive-accent) 34%, transparent),
+      6px 0 32px -4px color-mix(in srgb, var(--interactive-accent) 16%, transparent);
+    box-shadow: var(--glow-on);
+    animation: toolbar-flicker 8s steps(1) infinite;
+  }
+  /* Centre the toolbar's Æ badge over the 38px rail (badge 22px wide: 8px + 11px = rail centre 19px). */
+  .workspace-leaf:has(.aether-command) .toolbar-bar {
+    padding-left: 8px;
+    border-bottom: none;
+  }
+  /* Continuous L-frame: the top hairline stays full width (::after), while the bottom hairline and
+     the downward glow (::before) start at the rail's right edge (38px), so the bar's bottom line
+     turns straight into the rail's right line instead of cutting across the top of the rail. */
+  .workspace-leaf:has(.aether-command) .toolbar-bar::after {
+    --glow-on:  inset 0 1px 0 color-mix(in srgb, var(--interactive-accent) 35%, transparent);
+    --glow-dim: inset 0 1px 0 color-mix(in srgb, var(--interactive-accent) 25%, transparent);
+  }
+  .workspace-leaf:has(.aether-command) .toolbar-bar::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 38px;
+    right: 0;
+    pointer-events: none;
+    z-index: -1;
+    /* Let the glow spill right and down, but not left: a sideways bleed at x=38 drew a faint
+       vertical band inside the bar, right where the frame should turn the corner. */
+    clip-path: inset(0 -80px -80px 0);
+    --glow-on:
+      inset 0 -1px 0 color-mix(in srgb, var(--interactive-accent) 20%, transparent),
+      0  2px 16px -2px color-mix(in srgb, var(--interactive-accent) 48%, transparent),
+      0  6px 32px -4px color-mix(in srgb, var(--interactive-accent) 22%, transparent),
+      0 14px 52px -8px color-mix(in srgb, var(--interactive-accent) 11%, transparent);
+    --glow-dim:
+      inset 0 -1px 0 color-mix(in srgb, var(--interactive-accent) 14%, transparent),
+      0  2px 16px -2px color-mix(in srgb, var(--interactive-accent) 34%, transparent),
+      0  6px 32px -4px color-mix(in srgb, var(--interactive-accent) 16%, transparent),
+      0 14px 52px -8px color-mix(in srgb, var(--interactive-accent) 8%,  transparent);
+    box-shadow: var(--glow-on);
+    animation: toolbar-flicker 8s steps(1) infinite;
+  }
+  /* The loader mounts .toolbar-bar on .workspace-leaf (the parent of .workspace-leaf-content). */
+  .workspace-leaf:has(.aether-command) .toolbar-breadcrumb::before {
+    content: "Æ";
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin-right: 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--interactive-accent);
+    /* Blended neon: a faint inset rim + inner glow instead of a hard 1px box, so the badge reads
+       as part of the bar's glow rather than a sticker on top of it. */
+    background: radial-gradient(circle at 50% 50%,
+      color-mix(in srgb, var(--interactive-accent) 16%, transparent),
+      color-mix(in srgb, var(--interactive-accent) 4%, transparent) 75%);
+    border: 0;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--interactive-accent) 22%, transparent),
+      inset 0 0 7px color-mix(in srgb, var(--interactive-accent) 20%, transparent),
+      0 0 12px -3px color-mix(in srgb, var(--interactive-accent) 40%, transparent);
+    text-shadow: 0 0 6px color-mix(in srgb, var(--interactive-accent) 55%, transparent);
+    vertical-align: middle;
+  }
+  /* Joint where the toolbar's bottom hairline meets the rail's right hairline: a soft bloom
+     instead of two lines crossing at a hard corner. */
+  .aether-rail::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 14px;
+    height: 14px;
+    pointer-events: none;
+    background: radial-gradient(circle at 100% 0,
+      color-mix(in srgb, var(--interactive-accent) 30%, transparent),
+      transparent 70%);
+  }
+  .workspace-leaf-content:has(.aether-command) .markdown-preview-view {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+
+  /* Hide the inline title */
+  .workspace-leaf-content:has(.aether-command) .inline-title {
+    display: none !important;
+  }
+
+  /* Hide the intro callout. Reading view renders callouts as div.callout nested in a block
+     wrapper under the sizer (never a blockquote child of the view), so target that wrapper. */
+  .workspace-leaf-content:has(.aether-command) .markdown-preview-sizer > div:has(> .callout[data-callout="info"]) {
+    display: none !important;
+  }
+
+  /* Remove top dead space — the datacorejsx block should start right under the toolbar */
+  .workspace-leaf-content:has(.aether-command) .markdown-preview-view {
+    padding-top: 0 !important;
+  }
+  .workspace-leaf-content:has(.aether-command) .markdown-preview-sizer {
+    padding-top: 0 !important;     /* rail meets the toolbar; <main> carries its own top padding */
+    padding-bottom: 0 !important;
+    min-height: 0 !important;
+  }
+  /* The dashboard sizes itself to the pane and scrolls inside <main>; the note pane must not also
+     scroll (that was the second scrollbar), and the footer (backlinks) must not add height. */
+  .workspace-leaf-content:has(.aether-command) .markdown-preview-view {
+    overflow: hidden !important;
+  }
+  /* A narrow desktop pane (< 640 px) gets the JSX's phone shell, which lays out in page flow
+     and relies on the note pane scrolling. Give the scroll back there. */
+  .workspace-leaf-content:has(.aether-cmd-mobile) .markdown-preview-view {
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+  }
+  .workspace-leaf-content:has(.aether-command) .mod-footer,
+  .workspace-leaf-content:has(.aether-command) .embedded-backlinks {
+    display: none !important;
+  }
+
+  /* Ensure the datacorejsx block uses full width */
+  .workspace-leaf-content:has(.aether-command) .block-language-datacorejsx {
+    width: 100% !important;
+    max-width: none !important;
+  }
+}
+
+
+/* ============================================================
+   GLASS THEME REPAIRS  (cssfix 2026-11-09)
+   Fixes for Glass/theme.css behaviour, kept here because snippets load after the theme and
+   theme.css stays unedited. Paint, stacking and overflow only: nothing in this block moves the
+   toolbar, the mobile pill, the splash or any scroll container of a note.
+   ============================================================ */
+
+/* 1. Glass draws a 25% dark tint on its floating surfaces with ::before at z-index 0. Every child
+   that isn't positioned (modal titles and Confirm/Cancel rows, hover-preview text, the command
+   palette footer, status-bar items, mobile drawer content) painted UNDER that tint and looked dimmed
+   or disabled. Each of these surfaces is already a stacking context (Glass gives them a
+   backdrop-filter), so z-index -1 keeps the tint above the surface's own background and below all
+   of its content. body.theme-* outranks Glass's .theme-* selectors. */
+body.theme-dark .modal-container .modal::before,
+body.theme-dark .prompt::before,
+body.theme-dark .suggestion-container::before,
+body.theme-dark .menu::before,
+body.theme-dark .popover::before,
+body.theme-dark .status-bar::before,
+body.theme-dark .workspace-drawer::before,
+body.theme-light .modal-container .modal::before,
+body.theme-light .prompt::before,
+body.theme-light .suggestion-container::before,
+body.theme-light .menu::before,
+body.theme-light .popover::before,
+body.theme-light .status-bar::before,
+body.theme-light .workspace-drawer::before {
+  z-index: -1;
+}
+
+/* 2. Glass lifts .modal-content to z-index 1. In "scrollable" modals Obsidian pins the button row
+   (position:absolute, bottom) over the content's padding, so the lifted content box sat on top of
+   the buttons and swallowed their clicks. Put the row back above the content. */
+.modal-container .modal.mod-scrollable > .modal-button-container {
+  z-index: 2;
+}
+
+/* 3. Desktop context menus: Obsidian caps a menu at the window height and clips the rest
+   (.menu-scroll is overflow:hidden on desktop; only mobile scrolls). With Templater, Iconic, Pixel
+   Banner and Datacore all adding entries, long right-click menus lost their bottom items. Scroll
+   instead. Submenus are separate .menu elements, so nothing gets clipped by this. */
+body:not(.is-mobile) .menu .menu-scroll {
+  overflow-y: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+/* 4. Glass hides .metadata-container everywhere (display:none !important) so properties stay out
+   of notes; the toolbar's properties popup replaces them there. That also blanked the core
+   "File properties" sidebar view, whose only content is that container. Show it in that view only. */
+.workspace-leaf-content[data-type="file-properties"] .metadata-container {
+  display: block !important;
+}
+
+/* 5. Glass sets --text-on-accent to white. Under the yellow day accent (#D9C95E) white text on
+   accent buttons (mod-cta, "Create" buttons, toggles, checked boxes, calendar tabs) was about
+   1.7:1, effectively invisible. Dark ink is about 12:1 on the day accent and 4.7:1 on the night
+   accent, better than white on both. toolbar.css already assumed this ink as its fallback. */
+body.theme-dark {
+  --text-on-accent: #0e0d17;
+}
+/* Light mode is the reverse (b1u 2026-11-22: "Capture" unreadable): every light preset's accent is deep
+   (Glass, OKLCH L about 0.5), so dark ink sank to about 2:1 on them while white reads 4.9-6.9:1. */
+body.theme-light {
+  --text-on-accent: #ffffff;
+}

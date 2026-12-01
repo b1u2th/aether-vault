@@ -1,0 +1,8 @@
+{
+  "name": "Glass",
+  "version": "0.4.0",
+  "minAppVersion": "1.0.0",
+  "author": "b1u",
+  "authorUrl": "https://lin.ky/b1u",
+  "description": "A translucent glass-and-neon theme. Everything surrounding the note canvas becomes translucent, letting your desktop bleed through. Dark/neon default, full light-mode parity."
+}

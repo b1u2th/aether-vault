@@ -1,0 +1,12 @@
+filters:
+  and:
+    - file.hasTag("daily-notes")
+    - '!file.inFolder("System/Templates")'
+views:
+  - type: table
+    name: Table
+    order:
+      - file.name
+    sort:
+      - property: date
+        direction: DESC

@@ -1,0 +1,59 @@
+filters:
+  and:
+    - type == "finance"
+    - '!file.path.contains("Templates")'
+    - '!file.path.startsWith("System/Agents/")'
+formulas:
+  when: if(due, due, date)
+  month: if(due, due, date).format("YYYY-MM")
+  flow: if(kind == "income", "in", "out")
+  signed: if(kind == "income", number(amount), 0 - number(amount))
+  owed: if(kind == "income", if(paid.isEmpty(), "expected", "received"), if(!paid.isEmpty(), "paid", if(status == "done" || status == "archived", "settled", if(due && date(due) < today(), "overdue", "owed"))))
+properties:
+  file.name:
+    displayName: Note
+  formula.when:
+    displayName: When
+  formula.month:
+    displayName: Month
+  formula.signed:
+    displayName: In / out
+  formula.owed:
+    displayName: State
+views:
+  - type: table
+    name: Bills to pay
+    filters:
+      and:
+        - kind == "bill" || kind == "subscription"
+        - paid.isEmpty()
+        - status != "done" && status != "archived"
+    order:
+      - file.name
+      - due
+      - amount
+      - category
+      - recurring
+      - formula.owed
+    sort:
+      - property: due
+        direction: ASC
+    summaries:
+      amount: Sum
+  - type: table
+    name: By month
+    groupBy:
+      property: formula.month
+      direction: DESC
+    order:
+      - file.name
+      - kind
+      - formula.when
+      - formula.signed
+      - category
+      - formula.owed
+    sort:
+      - property: formula.when
+        direction: DESC
+    summaries:
+      formula.signed: Sum

@@ -1,0 +1,32 @@
+Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)
+
+Copyright (c) 2026 b1u2th
+
+Applies to the content in this repository: notes, docs, templates, landing
+pages, Bases, the tutorial, the example notes and their images (such as the
+Library covers), excluding the code listed in LICENSE and the third-party data
+listed at the end of this file.
+
+You are free to share (copy and redistribute in any medium or format) and
+adapt (remix, transform, and build upon) this material, under these terms:
+
+  - Attribution: give appropriate credit, provide a link to the licence, and
+    indicate if changes were made.
+  - NonCommercial: you may not use the material for commercial purposes.
+  - No additional restrictions: you may not apply legal terms or technological
+    measures that legally restrict others from doing anything the licence
+    permits.
+
+This is a summary. The full legal code is at
+https://creativecommons.org/licenses/by-nc/4.0/legalcode
+and governs.
+
+Third-party data, not covered by this licence and kept under its own terms:
+  - System/Assets/topo/*-osm.json: (c) OpenStreetMap contributors, ODbL
+    (https://www.openstreetmap.org/copyright), via OpenFreeMap.
+  - System/Assets/topo/world*.json: Natural Earth and NASA/NOAA city lights,
+    public domain.
+  - System/Assets/topo elevation tiles (fuji, greenwich, mexico-city, seattle,
+    tokyo and their -regional/-continental tiles): derived from public
+    elevation data.
+  - System/Assets/lucide.json: Lucide icons, ISC licence (https://lucide.dev).

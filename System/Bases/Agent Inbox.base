@@ -1,0 +1,106 @@
+filters:
+  or:
+    - and:
+        - file.inFolder("System/Agents/Inbox")
+        - type == "agent-inbox"
+    - and:
+        - file.inFolder("System/Agents/Intake")
+        - moderation == "pending"
+formulas:
+  lane: if(moderation == "pending", "① NEEDS YOU", if(status == "acted" || status == "closed", "③ DONE", if(note["to"] == "user", "① NEEDS YOU", "② RUNNING")))
+  route: if(moderation == "pending", "intake", note["from"] + " → " + note["to"])
+  rank: if(priority == "high", 0, if(priority == "low", 2, 1))
+properties:
+  formula.lane:
+    displayName: Lane
+  formula.route:
+    displayName: From → To
+  subject:
+    displayName: Subject
+  resolved_via:
+    displayName: Via
+views:
+  - type: cards
+    name: Board
+    filters:
+      and:
+        - status != "closed" || file.mtime > now() - "1 week"
+    groupBy:
+      property: formula.lane
+      direction: ASC
+    order:
+      - subject
+      - kind
+      - formula.route
+      - status
+      - goal
+      - resolution
+      - run_summary
+      - run_secs
+      - run_lookups
+      - run_tools
+    sort:
+      - property: formula.rank
+        direction: ASC
+      - property: created
+        direction: ASC
+  - type: table
+    name: List
+    filters:
+      and:
+        - status != "closed" || file.mtime > now() - "1 week"
+    groupBy:
+      property: formula.lane
+      direction: ASC
+    order:
+      - file.name
+      - kind
+      - formula.route
+      - status
+      - priority
+      - goal
+      - created
+      - pushed
+      - resolution
+      - resolved_via
+    sort:
+      - property: created
+        direction: DESC
+  - type: table
+    name: Claude
+    filters:
+      and:
+        - note["to"] == "claude"
+        - status != "closed"
+    order:
+      - file.name
+      - kind
+      - from
+      - status
+      - created
+      - goal
+  - type: table
+    name: b1u2th
+    filters:
+      and:
+        - note["to"] == "b1u2th"
+        - status != "closed"
+    order:
+      - file.name
+      - kind
+      - from
+      - status
+      - created
+      - goal
+  - type: table
+    name: Sent by me
+    filters:
+      and:
+        - note["from"] == "user"
+    order:
+      - file.name
+      - kind
+      - to
+      - status
+      - resolution
+      - created

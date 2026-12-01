@@ -1,0 +1,51 @@
+/* Æther startup (G-099). Must stay enabled (Appearance → CSS snippets): it was left off until 2026-11-14.
+   Obsidian's own loading screen appears before any plugin can run, so the
+   Æther Loader's startup animation cannot replace it. This recolours it to the animation's ground
+   and thins its bar into the two accent tones, so the hand-over between the two has no flash. */
+.progress-bar-container {
+  background-color: #0e0d17;
+}
+.theme-light .progress-bar-container {
+  background-color: #f4f4f8;
+}
+.progress-bar-container .progress-bar-message {
+  font-family: var(--font-monospace);
+  font-size: 12px;
+  color: #8a889f;
+}
+.progress-bar-container .progress-bar-indicator {
+  height: 2px;
+  width: 40vw;
+  margin: 0 auto;
+  border-radius: 999px;
+}
+.progress-bar-container .progress-bar-line,
+.progress-bar-container .progress-bar-subline {
+  height: 2px;
+  background: linear-gradient(90deg, var(--gg-night-accent, #5e77d9), var(--gg-day-accent, #d9c95e));
+}
+
+/* G-099, 2026-11-14: the splash first. Snippets apply before any plugin loads, so the workspace stays hidden on
+   the animation's ground until the Æther Loader has its startup animation up and sets body.ae-booted (on the
+   phone the workspace can be restored before plugins load, and a reload repaints it first). If the loader never
+   runs (disabled, crashed), the animation below shows the workspace after 10 s anyway. The desktop titlebar is
+   left alone so the window can always be moved and closed. */
+body:not(.ae-booted) {
+  background-color: #0e0d17;
+}
+body.theme-light:not(.ae-booted) {
+  background-color: #f4f4f8;
+}
+body:not(.ae-booted) > .app-container {
+  visibility: hidden;
+  animation: ae-boot-failsafe 0s linear 10s forwards;
+}
+/* Startup notices (e.g. "Obsidian debug mode enabled.") popped up over the cover on the phone (b1u, 2026-11-14).
+   Held back until the animation is up; it covers them anyway and they time out on their own. */
+body:not(.ae-booted) .notice-container {
+  visibility: hidden;
+  animation: ae-boot-failsafe 0s linear 10s forwards;
+}
+@keyframes ae-boot-failsafe {
+  to { visibility: visible; }
+}

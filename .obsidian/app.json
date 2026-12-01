@@ -1,0 +1,9 @@
+{
+  "attachmentFolderPath": "System/Assets/Attachments",
+  "userIgnoreFilters": [
+    "README.md",
+    "QUICKSTART.md",
+    "LICENSE",
+    "LICENSE-CONTENT"
+  ]
+}

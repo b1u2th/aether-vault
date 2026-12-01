@@ -1,0 +1,61 @@
+views:
+  - type: table
+    name: People
+    filters:
+      and:
+        - type == "person"
+        - '!file.inFolder("System")'
+    order:
+      - file.name
+      - role
+      - relation
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: cards
+    name: Gallery
+    filters:
+      and:
+        - type == "person"
+        - '!file.inFolder("System")'
+    order:
+      - file.name
+      - role
+    sort:
+      - property: file.name
+        direction: ASC
+    image: note.cover
+    imageFit: cover
+    imageAspectRatio: 1.25
+  - type: cards
+    name: Contacts
+    filters:
+      and:
+        - type == "person"
+        - '!relation.isEmpty()'
+        - '!file.inFolder("System")'
+    order:
+      - file.name
+      - relation
+      - role
+      - birthday
+    sort:
+      - property: file.name
+        direction: ASC
+    image: note.cover
+    imageFit: cover
+    imageAspectRatio: 1.25
+  - type: cards
+    name: Works
+    filters:
+      and:
+        - file.inFolder("Notes/Library")
+        - file.hasLink(this.file)
+    order:
+      - file.name
+    sort:
+      - property: file.name
+        direction: ASC
+    image: note.cover
+    imageFit: contain
+    imageAspectRatio: 1.5
