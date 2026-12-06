@@ -18,7 +18,7 @@ This repository *is* the vault, clean and ready for your notes. To look around a
 
 Bundled community plugins: Dataview, Templater, Datacore, Iconic.
 
-Æther is free. If it earns a place in your day, the [itch.io page](https://b1u2th.itch.io/aether) takes tips.
+Æther is free. If it earns a place in your day, the [itch.io page](https://b1u2th.itch.io/aether) takes tips. Supporters who'd like it are thanked in [CREDITS.md](CREDITS.md).
 
 ## Install
 

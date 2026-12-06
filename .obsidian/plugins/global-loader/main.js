@@ -2852,6 +2852,9 @@ async function aeDayRender(el, plugin, ctx) {
 // Staging) is never checked. The only request is to api.github.com and the release's download URLs.
 const AE_UPD_PLUGINS = ["global-loader", "aether-graph-3d"];
 const AE_UPD_FILES = ["main.js", "manifest.json", "styles.css"];
+// Supporters who said yes to being named (b1u 2026-12-06): handles only, never amounts, opt-in only. Lives in main.js
+// so each update brings the new names; CREDITS.md in the repository is the same list.
+const AE_CREDITS = [];
 const AE_UPD_DAY = 24 * 3600 * 1000;
 
 // ── Diagnostics (b1u 2026-12-06): "Copy diagnostics" for bug reports ─────────────────────────────────────────────
@@ -19926,6 +19929,10 @@ class AetherLoaderSettingTab extends PluginSettingTab {
         else v.setDesc(r.state === "none" ? "Personal vault: no Æther version, so updates are off." : r.state === "error" ? "Check failed: " + r.error : `Æther ${r.have} is up to date.`);
       }));
     }
+    row("Thanks", AE_CREDITS.length
+      ? "To everyone whose tips keep Æther going: " + AE_CREDITS.join(", ") + "."
+      : "Æther is free. Supporters who tip on itch.io can be named here, if they'd like.")
+      .addButton((b) => b.setButtonText(btn("itch.io")).onClick(() => window.open("https://b1u2th.itch.io/aether")));
     toggle("updateCheck", "Check for updates daily", "Asks GitHub once a day whether a newer Æther release exists, and offers it. Updating replaces only Æther's own plugin files and snippets, each backed up first; never notes or settings.");
     const relaunch = () => setTimeout(async () => { await P.app.plugins.disablePlugin(P.manifest.id); await P.app.plugins.enablePlugin(P.manifest.id); }, 50);
     row(P._preview ? "Previewing shipped defaults" : "Preview shipped defaults",
