@@ -489,6 +489,31 @@ async function switchLeafToPreview(app) {
 // Opens href, falling back to creating it from CONFIG.DAILY_TEMPLATE_PATH via
 // Templater when missing (used for daily-note seek links), then switches the
 // active leaf into preview mode.
+// The Loader fills its own templates (b1u 2026-12-06): Templater is optional and nothing here calls into it, so
+// Æther's code stays separate from Templater's (AGPL-3.0). It handles the few tags the shipped templates use; a
+// <%* script %> block is dropped (the daily template's rename-and-move is done by the Loader, which creates the
+// note at its final path). Any other tag is left as written, for Templater to resolve if it's installed.
+function aeFillTemplate(text, { title = "" } = {}) {
+  const { moment } = require("obsidian");
+  return String(text).replace(/\r\n/g, "\n")   // the notes Templater wrote used plain newlines
+    .replace(/<%[_-]?\*[\s\S]*?([_-]?)%>(\s*)/g, (m, trim, ws) => trim === "_" ? "" : trim === "-" ? ws.replace(/^\r?\n/, "") : ws)
+    .replace(/<%[_-]?\s*tp\.date\.now\(\s*"([^"]*)"\s*\)\s*[_-]?%>/g, (m, fmt) => moment().format(fmt))
+    .replace(/<%[_-]?\s*tp\.file\.title\s*[_-]?%>/g, () => title)
+    .replace(/<%[_-]?\s*Math\.random\(\)\.toString\(16\)\.slice\(2,\s*8\)\.padEnd\(6,\s*"0"\)\s*[_-]?%>/g, () => Math.random().toString(16).slice(2, 8).padEnd(6, "0"));
+}
+// Creates the daily note `name` in `folder` from the daily template (or returns it if it exists).
+async function aeCreateDaily(app, folder, name) {
+  const path = (folder ? folder + "/" : "") + name + ".md";
+  const have = app.vault.getAbstractFileByPath(path);
+  if (have) return have;
+  const tf = app.vault.getAbstractFileByPath(CONFIG.DAILY_TEMPLATE_PATH);
+  const body = tf ? aeFillTemplate(await app.vault.read(tf), { title: name })
+                  : "---\ntags:\n  - daily-notes\ncssclasses:\n  - toolbar\ntoolbar-mode: daily\n---\n";
+  if (folder) await app.vault.createFolder(folder).catch(() => {});
+  try { return await app.vault.create(path, body); }
+  catch (e) { const f = app.vault.getAbstractFileByPath(path); if (f) return f; throw e; }   // made a moment ago
+}
+
 async function sharedNavigateTo(app, href, newPane = false) {
   const source = app.workspace.getActiveFile()?.path ?? "";
   // getFirstLinkpathDest mirrors Obsidian's own short-name/subfolder link
@@ -501,19 +526,13 @@ async function sharedNavigateTo(app, href, newPane = false) {
   if (existing) {
     await app.workspace.openLinkText(href, source, newPane);
   } else {
-    const tp = app.plugins.plugins["templater-obsidian"]?.templater;
-    if (!tp) { await app.workspace.openLinkText(href, source, newPane); return; }
-    const templateFile = app.vault.getAbstractFileByPath(CONFIG.DAILY_TEMPLATE_PATH);
-    if (!templateFile) { new Notice("⚠️ Daily note template not found"); return; }
     // lastIndexOf is -1 for a bare filename — slice(0, -1) would silently
     // drop href's last character, e.g. "Overview" -> "Overvie".
     const lastSlash = href.lastIndexOf("/");
     const folderPath = lastSlash === -1 ? "" : href.slice(0, lastSlash);
     const fileName   = lastSlash === -1 ? href : href.slice(lastSlash + 1);
-    if (folderPath) await app.vault.createFolder(folderPath).catch(() => {});
-    const folder = folderPath ? app.vault.getAbstractFileByPath(folderPath) : app.vault.getRoot();
-    if (!folder) { new Notice("⚠️ Could not resolve folder: "+folderPath); return; }
-    await tp.create_new_note_from_template(templateFile, folder, fileName, false);
+    try { await aeCreateDaily(app, folderPath, fileName); }
+    catch (e) { console.warn("[ÆL] daily note:", e); new Notice("⚠️ Could not create " + fileName); return; }
     await app.workspace.openLinkText(href, source, newPane);
   }
   await switchLeafToPreview(app);
@@ -2688,13 +2707,7 @@ async function aeEnsureDay(app, d = new Date()) {
   let f = app.vault.getAbstractFileByPath(path);
   if (f) return f;
   const cut = full.lastIndexOf("/"), folder = full.slice(0, cut), name = full.slice(cut + 1);
-  const templateFile = app.vault.getAbstractFileByPath(CONFIG.DAILY_TEMPLATE_PATH);
-  const tp = app.plugins.plugins["templater-obsidian"]?.templater;
-  if (!templateFile || !tp) throw new Error("the daily note template or Templater is missing");
-  await app.vault.createFolder(folder).catch(() => {});
-  await tp.create_new_note_from_template(templateFile, app.vault.getAbstractFileByPath(folder), name, false);
-  for (let i = 0; i < 20 && !(f = app.vault.getAbstractFileByPath(path)); i++) await new Promise((r) => setTimeout(r, 100));
-  return f;
+  return aeCreateDaily(app, folder, name);
 }
 // Appends `line` under `## <heading>` (before the next heading), adding the heading at the end if it's missing.
 async function aeAppendUnder(app, f, heading, line) {
@@ -7244,14 +7257,8 @@ function renderSplashScreen(dv, app, settings = {}, opts = {}) {
     if (existing) {
       await app.workspace.openLinkText(full, "", newPane);
     } else {
-      const templateFile = app.vault.getAbstractFileByPath(CONFIG.DAILY_TEMPLATE_PATH);
-      if (!templateFile) { new Notice("⚠️ Daily note template not found"); return; }
-      const tp = app.plugins.plugins["templater-obsidian"]?.templater;
-      if (!tp)   { new Notice("⚠️ Templater plugin not available"); return; }
-      await app.vault.createFolder(folder).catch(() => {});
-      const folderObj = app.vault.getAbstractFileByPath(folder);
-      if (!folderObj) { new Notice("⚠️ Could not resolve folder: " + folder); return; }
-      await tp.create_new_note_from_template(templateFile, folderObj, name, false);
+      try { await aeCreateDaily(app, folder, name); }
+      catch (e) { console.warn("[ÆL] daily note:", e); new Notice("⚠️ Could not create today's note"); return; }
       await app.workspace.openLinkText(full, "", newPane);
     }
     await switchLeafToPreview(app);
@@ -10506,6 +10513,7 @@ async function createNoteFromTemplate(app, type, title) {
       // Template-Note in, appending list fields (every toolbar button twice). A blank body line prevents it.
       // Mirrors System/Scripts/create-note-from-template.js.
       .replace(/\n---\s*$/, "\n---\n\n");
+    content = aeFillTemplate(content, { title: stripped });
     const newFile = await app.vault.create(destPath, content);
     return newFile.path;
   } catch(err) {
@@ -12012,13 +12020,8 @@ function aeMainRecent(app, limit = 5) {
 async function aeMainOpenToday(app, newPane) {
   const full = dailyPath(new Date()), cut = full.lastIndexOf("/"), folder = full.slice(0, cut), name = full.slice(cut + 1);
   if (!app.vault.getAbstractFileByPath(full + ".md")) {
-    const templateFile = app.vault.getAbstractFileByPath(CONFIG.DAILY_TEMPLATE_PATH);
-    const tp = app.plugins.plugins["templater-obsidian"]?.templater;
-    if (!templateFile || !tp) { new Notice("Daily note template or Templater is not available"); return; }
-    await app.vault.createFolder(folder).catch(() => {});
-    const folderObj = app.vault.getAbstractFileByPath(folder);
-    if (!folderObj) { new Notice("Could not resolve folder: " + folder); return; }
-    await tp.create_new_note_from_template(templateFile, folderObj, name, false);
+    try { await aeCreateDaily(app, folder, name); }
+    catch (e) { console.warn("[ÆL] daily note:", e); new Notice("Could not create today's note"); return; }
   }
   await app.workspace.openLinkText(full, "", newPane);
   await switchLeafToPreview(app);

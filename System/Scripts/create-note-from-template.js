@@ -109,6 +109,13 @@
       // Template-Note into it, which appends list fields (the toolbar showed every button twice). One blank
       // body line makes Templater only resolve the <% %> commands already in the note.
       content = content.replace(/\n---\s*$/, "\n---\n\n");
+      // Fill the template's own tags here, so notes come out whole without Templater (mirrors aeFillTemplate in
+      // global-loader/main.js; b1u 2026-12-06).
+      content = content.replace(/\r\n/g, "\n")
+        .replace(/<%[_-]?\*[\s\S]*?([_-]?)%>(\s*)/g, (m, trim, ws) => trim === "_" ? "" : trim === "-" ? ws.replace(/^\r?\n/, "") : ws)
+        .replace(/<%[_-]?\s*tp\.date\.now\(\s*"([^"]*)"\s*\)\s*[_-]?%>/g, (m, fmt) => window.moment().format(fmt))
+        .replace(/<%[_-]?\s*tp\.file\.title\s*[_-]?%>/g, () => templateTitleForContent)
+        .replace(/<%[_-]?\s*Math\.random\(\)\.toString\(16\)\.slice\(2,\s*8\)\.padEnd\(6,\s*"0"\)\s*[_-]?%>/g, () => Math.random().toString(16).slice(2, 8).padEnd(6, "0"));
       const newFile = await app.vault.create(destPath, content);
       return newFile.path;
     } catch (err) {
