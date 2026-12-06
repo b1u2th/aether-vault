@@ -19,21 +19,19 @@ toolbar:
 ---
 # Ask your agent
 
-Æther doesn't come with an AI. Bring your own: Claude Code, Codex, Hermes, or anything that speaks MCP. They all reach the vault the same way, through **Cortex**, a local memory server that indexes your notes and answers with citations.
+Æther doesn't come with an AI, and doesn't need one. If you use an assistant that can read files (Claude Code, Codex and the like), point it at this vault's folder: every note is plain Markdown, so it can read and search them as they are.
 
-Setting it up is one command. It writes the config for the harness you pick and shows you the file before it touches anything. Your API key stays in your own environment, never in the vault. See the quick-start's `harness_setup.py`.
+**Who may read a note** is up to you, in its `access` property:
 
-**What the agent can see** depends on each note's `access` property:
-
-| access | who can read it |
+| access | meant for |
 |---|---|
 | blank or `local` | only models on your own machine |
-| `cloud` | also cloud models (the default ceiling) |
+| `cloud` | also cloud models |
 | `shared` | anyone you share with |
-| `operator` | nobody but you; never indexed |
+| `operator` | nobody but you |
 
-A blank `access` counts as `local`, so a new note stays private until you say otherwise. These tutorial notes are `shared`, which makes them safe to test with.
+A blank `access` counts as `local`, so a new note stays private until you say otherwise. Today it's a label you set and assistants are asked to respect; **Cortex**, Æther's memory layer (coming later), will enforce it and answer from your notes with citations.
 
-**Do:** once your harness is connected, ask it: *"What does my vault say about the calendar?"* It should answer from [[04 The calendar]] and cite it.
+**Do:** open this note's properties and look at its `access`: it's `shared`, which makes the tutorial notes safe to test with. Try setting it to `local` and back.
 
 Next: [[06 Bring your old vault]]

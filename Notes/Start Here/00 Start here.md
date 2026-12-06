@@ -22,7 +22,7 @@ Six short notes, ten minutes. Each one ends with something to do, and you can de
 2. [[02 Today's note]]: the one note per day.
 3. [[03 Landing pages]]: where each kind of note lives.
 4. [[04 The calendar]]: dates in a note put it on the calendar.
-5. [[05 Ask your agent]]: let an assistant read the vault, on your terms.
-6. [[06 Bring your old vault]]: import, with a say on every note.
+5. [[05 Ask your agent]]: assistants, and who may read which note.
+6. [[06 Bring your old vault]]: bringing your notes in.
 
 Æther is Obsidian with opinions. Everything here is a Markdown file you can open, move or ignore. If you'd rather start from what you already have, skip to step 6.

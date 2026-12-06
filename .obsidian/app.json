@@ -1,3 +1,4 @@
 {
-  "attachmentFolderPath": "System/Assets/Attachments"
+  "attachmentFolderPath": "System/Assets/Attachments",
+  "readableLineLength": false
 }
