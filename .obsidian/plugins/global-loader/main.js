@@ -2491,6 +2491,13 @@ const AE_SCRATCH_CSS = `
 .ae-scratch-tab{flex:0 0 26px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px;padding-top:12px;cursor:pointer;border-radius:10px 0 0 10px;background:color-mix(in srgb,var(--interactive-accent) 8%,var(--background-secondary));box-shadow:-1px 0 0 color-mix(in srgb,var(--interactive-accent) 45%,transparent),-6px 0 14px -8px color-mix(in srgb,var(--interactive-accent) 50%,transparent)}
 .ae-scratch-tab span{writing-mode:vertical-rl;transform:rotate(180deg);font:700 .66em/1 var(--font-monospace);letter-spacing:.22em;color:var(--interactive-accent);text-shadow:0 0 6px color-mix(in srgb,var(--interactive-accent) 60%,transparent)}
 .ae-scratch-tab b{font:700 .66em/1 var(--font-monospace);color:var(--text-muted)}
+/* Phones (b1u 2026-12-06, the tab covered the note's right edge): a thin glowing handle at the edge instead; a swipe
+   in from the right edge opens the scratchpad (and, once it's open, Obsidian's own sidebar as before). */
+.is-mobile .ae-scratch{right:0}
+.is-mobile .ae-scratch-tab{flex:0 0 10px;padding:0;background:none;box-shadow:none;border-radius:0;justify-content:center}
+.is-mobile .ae-scratch-tab span,.is-mobile .ae-scratch-tab b{display:none}
+.is-mobile .ae-scratch-tab::before{content:"";width:4px;height:64px;max-height:40%;border-radius:4px;background:var(--interactive-accent);opacity:.75;box-shadow:0 0 8px var(--interactive-accent)}
+.is-mobile .ae-scratch.is-open .ae-scratch-tab::before{opacity:.35}
 .ae-scratch-body{display:none;flex-direction:column;width:330px;min-width:0;background:color-mix(in srgb,var(--interactive-accent) 4%,var(--background-primary));box-shadow:-1px 0 0 color-mix(in srgb,var(--interactive-accent) 35%,transparent);backdrop-filter:blur(8px)}
 .ae-scratch.is-open .ae-scratch-body{display:flex}
 .ae-scratch-head{display:flex;align-items:center;gap:6px;padding:10px 12px 6px}
@@ -2643,7 +2650,36 @@ function aeScratchMount(plugin, leaf) {
   const ro = new ResizeObserver(place); ro.observe(host);
   const ref = app.vault.on("modify", (m) => { if (m.path === spath) draw(); });
   const ref2 = app.vault.on("create", (m) => { if (m.path === spath) draw(); });
-  rail.__aeStop = () => { ro.disconnect(); app.vault.offref(ref); app.vault.offref(ref2); comp2.unload(); };
+  // Phones: a swipe in from the right edge opens the scratchpad first; once it's open, the same swipe reaches
+  // Obsidian's right sidebar as it always did. A swipe back out to the right folds the scratchpad away.
+  let swipe = null;
+  const onStart = (e) => {
+    const t = e.touches?.[0];
+    if (!t || !rail.isConnected || !host.contains(e.target) && e.target !== document.body) { swipe = null; return; }
+    const r = host.getBoundingClientRect(), open = rail.hasClass("is-open");
+    if (!r.width || app.workspace.getMostRecentLeaf?.() !== leaf) { swipe = null; return; }   // only the tab you're looking at
+    swipe = !open && t.clientX > r.right - 28 ? { x: t.clientX, y: t.clientY, mode: "open" }
+          : open && t.clientX > r.right - rail.offsetWidth ? { x: t.clientX, y: t.clientY, mode: "close" } : null;
+    if (swipe?.mode === "open") e.stopPropagation();   // keep Obsidian's sidebar gesture from starting this once
+  };
+  const onMove = (e) => {
+    if (!swipe) return;
+    const t = e.touches?.[0], dx = t.clientX - swipe.x, dy = Math.abs(t.clientY - swipe.y);
+    if (dy > 40) { swipe = null; return; }
+    if (swipe.mode === "open") { e.stopPropagation(); if (dx < -36) { swipe = null; setOpen(true); } }
+    else if (dx > 50) { swipe = null; setOpen(false); }
+  };
+  const onEnd = () => { swipe = null; };
+  const mobile = require("obsidian").Platform.isMobile;
+  if (mobile) {
+    window.addEventListener("touchstart", onStart, { capture: true, passive: true });
+    window.addEventListener("touchmove", onMove, { capture: true, passive: true });
+    window.addEventListener("touchend", onEnd, { capture: true, passive: true });
+  }
+  rail.__aeStop = () => {
+    ro.disconnect(); app.vault.offref(ref); app.vault.offref(ref2); comp2.unload();
+    if (mobile) for (const [ev, fn] of [["touchstart", onStart], ["touchmove", onMove], ["touchend", onEnd]]) window.removeEventListener(ev, fn, { capture: true });
+  };
   place(); setTimeout(place, 600);
   const pt = window.setInterval(() => { if (!rail.isConnected) window.clearInterval(pt); else place(); }, 1000);   // the fortune strip docks after the rail
   let open = false; try { open = localStorage.getItem(KEY) === "1"; } catch {}
@@ -13671,13 +13707,21 @@ async function aeTopoMount(app, root, state, mobile, lens, scroll) {
       const drawLegend = () => {
         const V = tview(), apps = topo.globeShown() ? V.apps || [] : [];
         const key = apps.map((a) => a.name + a.n + (a.icon ? a.icon.length : 0)).join("|") + "#" + (V.focus || "");
-        if (key === legendKey) return;
-        legendKey = key;
-        legend.innerHTML = apps.length ? `<div class="ae-traffic-ttl">${esc(aeT("main.traffic.apps"))}</div>` + apps.slice(0, 6).map((a) => appRow(a, V.focus)).join("") : "";
-        legend.style.display = apps.length ? "" : "none";
+        // The contents change only with the apps; the place is checked every second (b1u 2026-12-06: placed before
+        // the status pill appeared, the list sat over it and under the toolbar until the apps changed).
+        if (key !== legendKey) {
+          legendKey = key;
+          legend.innerHTML = apps.length ? `<div class="ae-traffic-ttl">${esc(aeT("main.traffic.apps"))}</div>` + apps.slice(0, 6).map((a) => appRow(a, V.focus)).join("") : "";
+          legend.style.display = apps.length ? "" : "none";
+        }
         if (!apps.length) return;
         const r0 = root.getBoundingClientRect(), c0 = cv.getBoundingClientRect(), w = legend.offsetWidth, h = legend.offsetHeight;
         const avoid = topoAvoid(true).map((b) => [b[0] + c0.left - r0.left, b[1] + c0.top - r0.top, b[2] + c0.left - r0.left, b[3] + c0.top - r0.top]);
+        const leafEl = root.closest(".workspace-leaf");   // the toolbar and header lie over the top of Main
+        for (const n of leafEl ? leafEl.querySelectorAll(":scope > .toolbar-bar, .view-header") : []) {
+          const b = n.getBoundingClientRect();
+          if (b.width && b.height) avoid.push([b.left - r0.left - 4, b.top - r0.top - 4, b.right - r0.left + 4, b.bottom - r0.top + 4]);
+        }
         const top = Math.max(0, ...avoid.filter((b) => b[1] < r0.height * 0.2).map((b) => b[3])) + 10;   // under the top pills
         const spots = [[r0.width - w - 12, top], [12, top + 34], [12, r0.height * 0.42], [12, r0.height * 0.62], [r0.width - w - 12, r0.height * 0.42], [12, r0.height - h - 16], [r0.width - w - 12, r0.height - h - 16]];
         const at = spots.find(([L, Tp]) => !avoid.some((b) => L < b[2] && L + w > b[0] && Tp < b[3] && Tp + h > b[1]));
