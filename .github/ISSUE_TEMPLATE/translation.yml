@@ -1,0 +1,49 @@
+name: Translation problem
+description: Wrong, missing, awkward or cut-off text in a language Æther speaks.
+title: "[Translation] "
+labels: ["translation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks, native speakers make this better than any tool can. Fill in every required field: issues missing them are closed automatically, and reopen on their own once you edit them in.
+        Several problems on one screen can go in one issue.
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      options:
+        - English
+        - Español
+        - 日本語
+        - Another language (say which below)
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where it appears
+      description: "The screen or setting, e.g. \"Main, the capture box\" or \"Settings → Æther Loader → Calendar\". A screenshot helps."
+    validations:
+      required: true
+  - type: textarea
+    id: current
+    attributes:
+      label: What it says now
+      description: Copy the text exactly, or describe it if it's missing or cut off.
+    validations:
+      required: true
+  - type: textarea
+    id: better
+    attributes:
+      label: What it should say
+      description: Your wording, and why if it isn't obvious (tone, a term the app should use, plural forms...).
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the existing issues and this isn't one of them.
+          required: true

@@ -22,8 +22,9 @@ jobs:
             const FORMS = {
               bug: { name: "Bug report", fields: ["Æther version", "Obsidian version", "Device", "What happened", "Steps to reproduce", "What you expected"] },
               request: { name: "Feature request", fields: ["The problem", "What you'd like"] },
+              translation: { name: "Translation problem", fields: ["Language", "Where it appears", "What it says now", "What it should say"] },
             };
-            const kind = labels.includes("bug") ? "bug" : labels.includes("request") ? "request" : null;
+            const kind = ["bug", "request", "translation"].find((k) => labels.includes(k)) || null;
 
             // Issue forms write each field as "### Label" followed by its answer ("_No response_" when left empty).
             const body = issue.body || "";
@@ -33,7 +34,7 @@ jobs:
               sections[part.slice(0, nl).trim()] = part.slice(nl + 1).trim();
             }
             const missing = [];
-            if (!kind) missing.push("the form itself: open a new issue and choose **Bug report** or **Feature request**");
+            if (!kind) missing.push("the form itself: open a new issue and choose **Bug report**, **Feature request** or **Translation problem**");
             else {
               for (const f of FORMS[kind].fields) {
                 const v = sections[f];

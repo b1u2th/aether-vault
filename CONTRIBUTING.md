@@ -4,10 +4,11 @@ Thanks for wanting to help. Here's how things work.
 
 ## Issues
 
-Use one of the two forms when you open an issue:
+Use one of the three forms when you open an issue:
 
 - **Bug report**: something doesn't work as it should.
 - **Feature request**: an idea, or something you'd like Æther to do.
+- **Translation problem**: wrong, missing, awkward or cut-off text in a language Æther speaks.
 
 Every required field matters: an issue that's missing one is closed automatically with a note saying what's missing, and it reopens by itself once you edit the issue to add it. One problem or idea per issue.
 
