@@ -4,7 +4,7 @@
 
 An Obsidian vault with a home screen, a calendar, a daily planner and a living graph. A custom plugin on top, a few community plugins underneath, and every note plain Markdown with YAML properties.
 
-This repository *is* the vault, clean and ready for your notes. To look around a full one first, get the **Sandbox** from [Releases](https://github.com/b1u2th/aether-vault/releases/latest): the same vault filled with a made-up year.
+This repository *is* the vault, clean and ready for your notes. To look around a full one first, get the **Sandbox** (the same vault filled with a made-up year) from [itch.io](https://b1u2th.itch.io/aether) or [Releases](https://github.com/b1u2th/aether-vault/releases/latest).
 
 ## What's in it
 
@@ -24,7 +24,7 @@ Bundled community plugins: Dataview, Templater, Datacore, Iconic.
 
 Obsidian 1.9 or later, desktop or mobile.
 
-1. Download this repository (**Code → Download ZIP**) and unzip it outside any existing vault.
+1. **[Download from itch.io](https://b1u2th.itch.io/aether)** (free; a tip is optional) and unzip it outside any existing vault. Or clone or download this repository: it's the same vault.
 2. In Obsidian: **Open another vault → Open folder as vault**, and pick the folder.
 3. Choose **Trust author and enable plugins**.
 4. Open **Main**; the tour starts there.
