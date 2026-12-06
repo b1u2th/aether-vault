@@ -10536,17 +10536,37 @@ function renderCalendar(dv, app, settings = {}, opts = {}) {
     const hl = wrap.createDiv({ cls: "aether-cal-streak" });
     hl.createSpan({ cls: "aether-cal-streak-num", text: `${current}-day streak` });
     hl.createSpan({ cls: "aether-cal-streak-sub", text: `longest ${longest} · ${total} daily notes in ${state.y}` + (stats.total ? ` · ${calFmtHours(stats.total)} scheduled` : "") });
-    const sw = wrap.createDiv({ cls: "aether-cal-yearswitch" });
-    for (const [st, lbl] of [["month-rows", "Months"], ["contribution", "Contributions"], ["hours", "Hours"]]) {
-      const chip = sw.createSpan({ cls: "aether-cal-chip" + (state.yearStyle === st ? " is-on" : ""), text: lbl, attr: { role: "button" } });
-      chip.addEventListener("click", () => { state.yearStyle = st; settings.calYearStyle = st; save({ calYearStyle: st }); render(); });
+    // The whole year as twelve small month calendars (b1u 2026-12-06: the row, contribution and hours styles
+    // read as charts, not a calendar). The older styles stay below, unused, until the dashboard rework settles.
+    renderYearCalendar(wrap, stats);
+    wrap.createDiv({ cls: "aether-cal-yearscale" }).setText("shade = how much is on that day · ring = today · tap a day to open it, a month's name for the month");
+    if (stats.total) renderHourMap(wrap, stats);
+  }
+  function renderYearCalendar(wrap, stats) {
+    const grid = wrap.createDiv({ cls: "aether-cal-ygrid" });
+    const dows = calDowNames(state.weekStart);
+    for (let mo = 0; mo < 12; mo++) {
+      const card = grid.createDiv({ cls: "aether-cal-ymini" + (state.y === today.getFullYear() && mo === today.getMonth() ? " is-now" : "") });
+      const head = card.createDiv({ cls: "aether-cal-ymini-h", attr: { role: "button", title: `Open ${MONTHS[mo]}` } });
+      head.createSpan({ cls: "aether-cal-ymini-name", text: MONTHS[mo] });
+      const mins = stats.months[mo]?.mins || 0;
+      if (mins) head.createSpan({ cls: "aether-cal-ymini-hrs", text: calFmtHours(mins) });
+      head.addEventListener("click", () => { state.view = "month"; focusTo(new Date(state.y, mo, 1, 12)); settings.calView = "month"; save({ calView: "month" }); persistFocus(); render(); });
+      const days = card.createDiv({ cls: "aether-cal-ymini-days" });
+      for (const d of dows) days.createSpan({ cls: "aether-cal-ymini-dow", text: d.slice(0, 1) });
+      const lead = (new Date(state.y, mo, 1).getDay() - state.weekStart + 7) % 7;
+      for (let i = 0; i < lead; i++) days.createSpan({ cls: "aether-cal-ymini-pad" });
+      const dim = new Date(state.y, mo + 1, 0).getDate();
+      for (let d = 1; d <= dim; d++) {
+        const date = new Date(state.y, mo, d, 12);
+        const c = (byDay.get(calDayKey(date)) || []).length;
+        const cell = days.createSpan({ cls: "aether-cal-ymini-d", text: String(d), attr: { role: "button", title: `${WEEKDAYS[date.getDay()].slice(0, 3)} ${MONTHS[mo].slice(0, 3)} ${d}: ${c} item${c === 1 ? "" : "s"}` } });
+        const bg = heatBg(c, dayHasDailyNote(app, date));
+        if (c || dayHasDailyNote(app, date)) { cell.style.background = bg; cell.addClass("is-on"); }
+        if (calSameDay(date, today)) cell.addClass("is-today");
+        cell.addEventListener("click", () => { state.view = "day"; focusTo(date); settings.calView = "day"; save({ calView: "day" }); persistFocus(); render(); });
+      }
     }
-    if (state.yearStyle === "contribution") renderYearContribution(wrap);
-    else if (state.yearStyle === "hours") renderYearHours(wrap, stats);
-    else renderYearMonths(wrap, stats);
-    wrap.createDiv({ cls: "aether-cal-yearscale" }).setText(state.yearStyle === "hours"
-      ? "colour = scheduled hours that day (0 · <1h · 1–3h · 3–6h · 6h+) · tap a cell to open that day"
-      : "less → more · tap a cell to jump to that month · right column = scheduled hours");
   }
   function heatBg(c, hasNote) {
     const pct = c >= 3 ? 70 : c === 2 ? 52 : c === 1 ? 32 : hasNote ? 16 : 0;
@@ -10601,6 +10621,9 @@ function renderCalendar(dv, app, settings = {}, opts = {}) {
       }
       monthHoursCell(row, mo, stats);
     }
+    renderHourMap(wrap, stats);
+  }
+  function renderHourMap(wrap, stats) {
     // Weekday × hour-of-day load: when in the week the scheduled time sits.
     const box = wrap.createDiv({ cls: "aether-cal-hourmap" });
     box.createDiv({ cls: "aether-cal-hourmap-h", text: stats.total
@@ -19781,7 +19804,6 @@ class AetherLoaderSettingTab extends PluginSettingTab {
       const n = +v; if (S.calHourStart >= n) S.calHourStart = Math.max(0, n - 1); return n; }, () => this.display());
     dropdown("calMinuteStep", "Minute lines", "Lighter lines between the hours.", [[15, "Every 15 minutes"], [30, "Half hours"], [0, "None"]], "calendar", v => +v);
     slider("calHourPx", "Hour height", "Pixels per hour in the time grids (also −/+ and pinch).", [24, 160, 4], "calendar");
-    dropdown("calYearStyle", "Year view", "", [["month-rows", "Months"], ["contribution", "Contributions"], ["hours", "Hours"]], "calendar");
     toggle("calHeatMonth", "Month heat map", "Shade month cells by activity instead of dots.", "calendar");
     toggle("calOverlay", "Hermes overlay", "Hermes kanban tasks and goals, when their files exist.", "calendar");
     toggle("calSwipe", "Swipe to change period (phone)", "", "calendar");
