@@ -23,7 +23,7 @@ type: task
 ```
 
 > [!INFO]-
-> This landing page aggregates Task notes (type: task) for Phase 1 routing. See [[Mermaid Graph 2]]
+> This landing page aggregates Task notes (type: task) for Phase 1 routing.
 
 ![[Open Tasks.base#Open tasks]]
 

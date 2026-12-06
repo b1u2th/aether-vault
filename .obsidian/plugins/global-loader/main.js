@@ -309,6 +309,8 @@ const DEFAULT_SETTINGS = {
   graphFeedPath:     "~/.cortex/activity/events.jsonl",   // Cortex's activity log (desktop only; never in the vault)
   graphHypotheses:  false,        // G-137: Cortex's suggested links as faint dashed lines (Keep / Dismiss on hover)
   graphHypDismissed: [],           // suggested links dismissed or kept ("a => b"), so they stay hidden
+  pagesReading:     true,         // Main, the Calendar, landing pages and dashboards always open in reading view
+  graphPlacer:      false,        // place new notes on the graph's shape in the Loader (vaults without Cortex; fresh installs turn it on)
   graphLayout:      "free",         // G-137: "organism" pins the Map hubs in rings round Main (System/Agents/Map/layout.json) | "free"
 
   // ── Performance ──
@@ -484,6 +486,45 @@ async function switchLeafToPreview(app) {
     vs.state.mode = "preview";
     await leaf.setViewState(vs, { history: false });
   }
+}
+
+// Pages meant to be looked at (b1u 2026-12-06: on fresh installs "notes would frequently default to edit modes ...
+// so a lot of the dashboards wouldn't load"): Main, the Calendar, landing pages and dashboards open in reading view
+// however they're opened. Ordinary notes keep Obsidian's own default, so writing stays as it is natively.
+function aeIsPage(app, file) {
+  if (!file || file.extension !== "md") return false;
+  const p = file.path;
+  if (p === "Main.md" || p === "Calendar.md" || p.startsWith("System/LandingPages/") || p.startsWith("System/Dashboard/")) return true;
+  const cls = app.metadataCache.getFileCache(file)?.frontmatter?.cssclasses;
+  const list = Array.isArray(cls) ? cls : typeof cls === "string" ? cls.split(/[\s,]+/) : [];
+  return list.includes("dashboard") || list.includes("main-splash");
+}
+function aeReadingPagesInstall(plugin) {
+  const app = plugin.app;
+  const done = new WeakMap();   // tab -> the page it last switched; switching to editing yourself then sticks
+  const check = (file) => {
+    if (plugin.settings?.pagesReading === false || !aeIsPage(app, file)) return;
+    // A frame later: on a fresh tab the view, and the mode it was opened with, settle after file-open fires.
+    requestAnimationFrame(() => setTimeout(() => {
+      for (const leaf of app.workspace.getLeavesOfType("markdown")) {
+        if (leaf.view?.file !== file || done.get(leaf) === file.path) continue;
+        done.set(leaf, file.path);
+        // Switch, then make sure it held: the mode a tab was opened with can land after this.
+        const force = (n) => {
+          if (leaf.view?.file !== file) return;
+          const vs = leaf.getViewState();
+          if (vs?.state && vs.state.mode !== "preview") { vs.state.mode = "preview"; leaf.setViewState(vs, { history: false }); }
+          if (n > 0) setTimeout(() => force(n - 1), 250);
+        };
+        force(3);
+      }
+    }, 0));
+  };
+  plugin.registerEvent(app.workspace.on("file-open", check));
+  plugin.registerEvent(app.workspace.on("active-leaf-change", (leaf) => check(leaf?.view?.file)));
+  plugin.registerEvent(app.workspace.on("file-open", () => {   // a tab moving on to another note forgets the last page
+    for (const leaf of app.workspace.getLeavesOfType("markdown")) if (done.has(leaf) && leaf.view?.file?.path !== done.get(leaf)) done.delete(leaf);
+  }));
 }
 
 // Opens href, falling back to creating it from CONFIG.DAILY_TEMPLATE_PATH via
@@ -15926,6 +15967,108 @@ function aeGlTexStore() {
 // seconds, in every pane.
 const AE_GL_LAYOUT_PATH = "System/Agents/Map/layout.json";
 const AE_GL_POSITIONS_PATH = "System/Agents/Map/layout-positions.json";
+
+// ── Graph placer (b1u 2026-12-06: "the helix is integral to launching Æther, so it needs to work") ──────────
+// Cortex's graph_map lays out the organism (layout-positions.json) and places each new note. A vault without Cortex
+// (every fresh install, for now) would leave new notes floating off the shape, so the Loader places them itself:
+// each goes under the hub it belongs with (the hub of the notes it links with, else its folder-mates', else Main),
+// in the next free slot of that hub's rungs (helix, the same slot maths as graph_map's dna) or round the hub
+// (vertebrate). A rename carries a note's place; a delete drops it. Off where Cortex runs (graphPlacer), so the two
+// never take turns moving a note.
+const AE_GP_HIDDEN = ["System/Archive/", "System/Templates/", "System/Trash/", "System/Bases/", "System/Assets/", "System/Agents/Map/"];
+function aeGraphPlacerInstall(plugin) {
+  const app = plugin.app;
+  let timer = null, busy = false, moves = [];
+  const on = () => plugin.settings && plugin.settings.graphPlacer === true;
+  const eligible = (p) => !!p && p.endsWith(".md") && !p.split("/").some((s) => s.startsWith(".")) && !AE_GP_HIDDEN.some((h) => p.startsWith(h));
+  const schedule = (ms = 3000) => { if (!on()) { moves = []; return; } clearTimeout(timer); timer = setTimeout(run, ms); };
+
+  async function run() {
+    if (busy) { schedule(); return; }
+    busy = true;
+    const mv = moves; moves = [];
+    try {
+      const ad = app.vault.adapter;
+      if (!(await ad.stat(AE_GL_POSITIONS_PATH).catch(() => null))) return;
+      const data = JSON.parse(await ad.read(AE_GL_POSITIONS_PATH));
+      const N = data && data.nodes;
+      if (!N || typeof N !== "object") return;
+      let changed = 0;
+      for (const [from, to] of mv) {
+        if (!N[from]) continue;
+        if (to && eligible(to) && !N[to]) N[to] = N[from];
+        delete N[from]; changed++;
+      }
+      const todo = app.vault.getMarkdownFiles().filter((f) => eligible(f.path) && !N[f.path]).slice(0, 400);
+      const hubs = Object.keys(N).filter((id) => N[id][2] === "h");
+      const fallback = N["Main.md"] && N["Main.md"][2] === "h" ? "Main.md" : hubs[0];
+      if (todo.length && fallback) {
+        let cfg = {};
+        try { cfg = JSON.parse(await ad.read(AE_GL_LAYOUT_PATH)) || {}; } catch (e) { /* defaults below */ }
+        const D = data.dna || {}, C = cfg.dna || {}, L = cfg.leaves || {};
+        const helix = data.shape === "helix" && +D.amplitude > 0 && +D.omega > 0;
+        const amp = +D.amplitude || 1800, om = +D.omega || 0, ph = +D.phase || 0;
+        const k = Math.max(1, Math.round(+D.perRung || +C.perRung || 5)), dy = Math.max(20, +C.rung || 210);
+        const cross = Math.min(0.9, Math.max(0, C.cross != null ? +C.cross : 0.35));
+        const yTop = +D.y0 || 0, ySpan = (+D.y1 || 0) - yTop;
+        const links = app.metadataCache.resolvedLinks;
+        const prior = new Set(Object.keys(N));   // folder-mates count only if placed before this run
+        const hubOf = (id) => { const v = N[id]; return !v ? null : v[2] === "h" ? id : v[2] === "l" && v[6] && N[v[6]] ? v[6] : null; };
+        const pick = (f) => {
+          const tally = new Map(), add = (h, w) => { if (h) tally.set(h, (tally.get(h) || 0) + w); };
+          for (const t of Object.keys(links[f.path] || {})) add(hubOf(t), 1);
+          for (const src in links) if (links[src][f.path]) add(hubOf(src), 1);
+          if (!tally.size) {                         // no linked note placed: go where its folder-mates went
+            const dir = f.parent ? f.parent.path : "";
+            for (const id of prior) if (N[id][2] === "l" && id.slice(0, Math.max(0, id.lastIndexOf("/"))) === dir) add(N[id][6], 1);
+          }
+          let best = null, bw = 0;
+          for (const [h, w] of tally) if (N[h] && w > bw) { best = h; bw = w; }
+          return best || fallback;
+        };
+        // How far along the rung's own direction a node sits (-1..1), to tell a free slot from a taken one.
+        const along = (v, y) => { const a = om * y + ph; return (v[0] * Math.cos(a) + (v[8] || 0) * Math.sin(a)) / amp; };
+        const vals = Object.values(N);
+        const placeHelix = (h) => {
+          const mine = vals.filter((v) => v[2] === "l" && v[6] === h).map((v) => v[1]);
+          const y0 = mine.length ? Math.max(...mine) : N[h][1] + dy, gap = 0.7 * 2 / (k + 1);
+          for (let r = 0; r < 160; r++) {
+            const y = y0 + r * dy, a = om * y + ph;   // a rung apart, as graph_map spaces them
+            if (Math.abs(Math.cos(a)) < cross) continue;           // keep the crossings clear, as graph_map does
+            const near = vals.filter((v) => (v[2] === "l" || v[2] === "h") && Math.abs(v[1] - y) < dy * 0.4);
+            for (let j = 0; j < k; j++) {
+              const f = 1 - 2 * (j + 1) / (k + 1);
+              if (near.some((v) => Math.abs(along(v, y) - f) < gap)) continue;
+              const t = ySpan > 0 ? Math.min(1, Math.max(0, (y - yTop) / ySpan)) : 0;
+              return [f * amp * Math.cos(a), y, "l", N[h][3], N[h][4] + 1, -1, h, +t.toFixed(4), f * amp * Math.sin(a)];
+            }
+          }
+          return null;
+        };
+        const placeRound = (h) => {
+          const c = vals.filter((v) => v[2] === "l" && v[6] === h).length, a = c * 2.39996, r = (+L.gap || 300) + 60 * Math.sqrt(c);
+          return [N[h][0] + r * Math.cos(a), N[h][1] + r * Math.sin(a), "l", N[h][3], N[h][4] + 1, -1, h];
+        };
+        for (const f of todo) {
+          const h = pick(f), p = helix ? placeHelix(h) : placeRound(h);
+          if (p) { N[f.path] = p; vals.push(p); changed++; }
+        }
+      }
+      if (!changed) return;
+      data["placed-by"] = "Æther Loader (no Cortex): new notes slotted in; Cortex's next full layout replaces this";
+      const text = "{\n" + Object.entries(data).map(([key, v]) => `  ${JSON.stringify(key)}: ${JSON.stringify(v)}`).join(",\n") + "\n}\n";
+      await ad.write(AE_GL_POSITIONS_PATH, text);
+    } catch (e) { console.warn("[ÆL] graph placer:", e); }
+    finally { busy = false; }
+  }
+
+  plugin.registerEvent(app.vault.on("create", (f) => { if (eligible(f.path)) schedule(); }));
+  plugin.registerEvent(app.vault.on("rename", (f, old) => { if (eligible(old) || eligible(f.path)) { moves.push([old, f.path]); schedule(); } }));
+  plugin.registerEvent(app.vault.on("delete", (f) => { if (eligible(f.path)) { moves.push([f.path, null]); schedule(); } }));
+  app.workspace.onLayoutReady(() => schedule(5000));
+  plugin.graphPlacerRun = () => run();   // for the setting's toggle and tests
+}
+
 const AE_GL_MAP_DIR = "System/Agents/Map";
 const AE_GL_GLIDE_MS = 1200;            // a note let go after a drag glides back to its place in this long
 const AE_GL_SEED_RELEASE_MS = 4000;     // leaves mode "seed": notes are let go this long after they were placed
@@ -18314,6 +18457,8 @@ class AetherLoaderPlugin extends Plugin {
       await this.saveSettings("none");
       aeTutorialRun(this);
     } });
+    aeGraphPlacerInstall(this);
+    aeReadingPagesInstall(this);
     this.addCommand({ id: "graph-shape-toggle", name: "Graph: switch shape (vertebrate / helix)", callback: async () => {
       const g = this.graphLiving, cur = g && g.layout && g.layout.shape === "helix" ? "helix" : "vertebrate";
       if (g) await g.setShape(cur === "helix" ? "vertebrate" : "helix");
@@ -19493,6 +19638,7 @@ class AetherLoaderSettingTab extends PluginSettingTab {
         ["graphColorCortex", "Cortex colour", "Six-digit hex. Blank uses the live accent. b1u2th is always the day and night accents orbiting each other."]]) {
         row(name, desc, key).addText(t => t.setValue(S[key] || "").onChange(async v => { await set(key, v.trim(), "none"); gl(); }));
       }
+      toggle("graphPlacer", "Place new notes", "Without Cortex, the Loader puts each new note on the graph's shape, under the hub it belongs with. Leave off where Cortex lays out the graph.", "none", () => { if (P.settings.graphPlacer) P.graphPlacerRun?.(); });
       dropdown("graphLayout", "Layout", "Organism: Main at the core, the inner organs (tasks, capture, daily notes, health, finance) close round it, the Library and knowledge on an outer orbit, sub-hubs branching out from their hub, and the spine links drawn as veins; every other note floats round its hub. Rings, angles and drift are in System/Agents/Map/layout.json. Free: Obsidian's own layout.",
         [["organism", "Organism"], ["free", "Free"]], "none", (v) => v, gl);
       {

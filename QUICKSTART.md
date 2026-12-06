@@ -84,7 +84,7 @@ Whichever you use, let one device finish an update (above) before opening the va
 
 ## Not in this release
 
-**Cortex**, the local memory layer: assistants reading the vault with citations, vault import, suggested links, and re-laying the helix as the vault grows. The helix ships laid out for the example vault; notes you add settle in near the notes they link to until Cortex can place them. `Notes/Start Here/05` and `06` describe Cortex and are marked "needs Cortex (coming later)".
+**Cortex**, the local memory layer: assistants reading the vault with citations, vault import, suggested links, and re-laying the helix as the vault grows. Until then, the Loader places each note you add on the helix itself, under the hub it belongs with. `Notes/Start Here/05` and `06` describe Cortex and are marked "needs Cortex (coming later)".
 
 ## Troubleshooting
 

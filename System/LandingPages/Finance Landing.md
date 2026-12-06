@@ -22,7 +22,7 @@ amount: "+120"
 ```ae-finance
 ```
 
-A finance note carries `kind` (bill, subscription, expense, income), `amount`, `due` (puts it on the calendar), `recurring`, `category` and `paid`. Quick spending can also go in the daily note as a table: `| Cost | Item | Category |`. Why it's built this way: [[Finance ledger, lessons from Universe-Public]].
+A finance note carries `kind` (bill, subscription, expense, income), `amount`, `due` (puts it on the calendar), `recurring`, `category` and `paid`. Quick spending can also go in the daily note as a table: `| Cost | Item | Category |`.
 
 ### All records
 

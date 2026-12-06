@@ -1,0 +1,36 @@
+name: Feature request
+description: An idea, or something you'd like Æther to do.
+title: "[Request] "
+labels: ["request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Fill in every required field: issues missing them are closed automatically, and reopen on their own once you edit them in.
+        Describe the problem first: a clear problem often has a simpler answer than the first solution that comes to mind.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you'd like
+      description: How you picture it working. Sketches and screenshots welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you've tried (optional)
+      description: Workarounds, other plugins, or other vaults that do it.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the existing issues and this hasn't been asked.
+          required: true

@@ -1,0 +1,60 @@
+# Closes issues that don't follow the bug or feature-request form, saying what's missing, and reopens them once
+# they're edited to include it. The repository's owner and collaborators are exempt.
+name: Issue format
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+
+permissions:
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    if: ${{ !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association) }}
+    steps:
+      - uses: actions/github-script@v7.0.1
+        with:
+          script: |
+            const issue = context.payload.issue;
+            const labels = issue.labels.map((l) => l.name);
+            const FORMS = {
+              bug: { name: "Bug report", fields: ["Æther version", "Obsidian version", "Device", "What happened", "Steps to reproduce", "What you expected"] },
+              request: { name: "Feature request", fields: ["The problem", "What you'd like"] },
+            };
+            const kind = labels.includes("bug") ? "bug" : labels.includes("request") ? "request" : null;
+
+            // Issue forms write each field as "### Label" followed by its answer ("_No response_" when left empty).
+            const body = issue.body || "";
+            const sections = {};
+            for (const part of body.split(/^### /m).slice(1)) {
+              const nl = part.indexOf("\n");
+              sections[part.slice(0, nl).trim()] = part.slice(nl + 1).trim();
+            }
+            const missing = [];
+            if (!kind) missing.push("the form itself: open a new issue and choose **Bug report** or **Feature request**");
+            else {
+              for (const f of FORMS[kind].fields) {
+                const v = sections[f];
+                if (!v || v === "_No response_") missing.push(`**${f}**`);
+              }
+              const checks = sections["Before you send"] || "";
+              if (/- \[ \]/.test(checks) || !/- \[x\]/i.test(checks)) missing.push("the **Before you send** boxes");
+            }
+
+            const ref = { owner: context.repo.owner, repo: context.repo.repo, issue_number: issue.number };
+            const flagged = labels.includes("needs-format");
+            if (missing.length) {
+              if (!flagged) {
+                await github.rest.issues.createComment({ ...ref, body:
+                  `Thanks for the report. It's been closed automatically because it's missing ${missing.join(", ")}.\n\n` +
+                  `Edit the issue to add ${missing.length > 1 ? "them" : "it"} and it will reopen by itself. The form is there so every report has what's needed to act on it; see [CONTRIBUTING.md](../blob/main/CONTRIBUTING.md).` });
+                await github.rest.issues.addLabels({ ...ref, labels: ["needs-format"] });
+              }
+              if (issue.state === "open") await github.rest.issues.update({ ...ref, state: "closed", state_reason: "not_planned" });
+            } else if (flagged) {
+              await github.rest.issues.removeLabel({ ...ref, name: "needs-format" }).catch(() => {});
+              if (issue.state === "closed") await github.rest.issues.update({ ...ref, state: "open" });
+              await github.rest.issues.createComment({ ...ref, body: "Thanks, that's everything. Reopened." });
+            }

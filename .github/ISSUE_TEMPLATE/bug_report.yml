@@ -1,0 +1,77 @@
+name: Bug report
+description: Something in Æther doesn't work as it should.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. Fill in every required field: issues missing them are closed automatically, and reopen on their own once you edit them in.
+        One problem per issue, please. For an idea or a request, use **Feature request** instead.
+  - type: input
+    id: aether-version
+    attributes:
+      label: Æther version
+      description: "Settings → Æther Loader → Advanced → Check now shows it (\"Æther 0.1.0 is up to date\"), or see `.obsidian/aether-build.json`."
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: obsidian-version
+    attributes:
+      label: Obsidian version
+      description: "Settings → General → Current version."
+      placeholder: "1.9.12"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Device
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - Android
+        - iOS / iPadOS
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw. Screenshots help; drag them in here.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: From opening Obsidian, the shortest steps that make it happen.
+      placeholder: |
+        1. Open Main
+        2. Type a capture and press Enter
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: console
+    attributes:
+      label: Console errors (optional)
+      description: "Desktop: Ctrl+Shift+I (Cmd+Option+I on a Mac) → Console. Paste any red lines. Check them for anything private first."
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the existing issues and this isn't one of them.
+          required: true
+        - label: I removed anything private (names, paths, notes' contents) from what I pasted.
+          required: true

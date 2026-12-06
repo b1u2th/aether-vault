@@ -180,6 +180,8 @@
   "graphFeedPath": "~/.cortex/activity/events.jsonl",
   "graphHypotheses": false,
   "graphHypDismissed": [],
+  "pagesReading": true,
+  "graphPlacer": true,
   "graphLayout": "organism",
   "perfLazyCalendar": true,
   "perfDeferHidden": true,
