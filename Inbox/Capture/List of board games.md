@@ -1,12 +1,12 @@
 ---
 title: List of board games
-date: 2026-08-11
+date: 2026-08-14
 tags:
   - showcase
 type: capture
 status: done
-done: 2026-08-21
-id: 20260811-48cffa
+done: 2026-08-20
+id: 20260814-4d487d
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Et est proident laborum irure elit officia est aliqua reprehenderit anim incididunt aute. Voluptate dolor exercitation ea exercitation et quis amet dolore dolore dolor elit cupidatat mollit. Esse eiusmod et ea excepteur in officia ut magna nisi lorem qui laboris sed.
+Minim excepteur in officia sunt ut reprehenderit amet lorem. Laboris sint ullamco excepteur ea sed enim ut nisi aliqua enim officia. Est irure cupidatat ut laboris consequat occaecat nulla irure.
 
-Ipsum dolore dolore duis ut in eu. Eiusmod eiusmod aute id sit duis in consectetur id laboris elit cupidatat officia. Nostrud nisi mollit in anim dolore ex adipiscing ullamco eiusmod ea id esse.
+Cupidatat incididunt eiusmod aliqua nulla et est proident laborum irure elit officia est. Reprehenderit anim incididunt aute sunt voluptate dolor exercitation ea. Et quis amet dolore dolore dolor elit cupidatat mollit officia.

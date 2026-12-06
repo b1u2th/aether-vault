@@ -595,7 +595,7 @@
   "set.graphLayout.opt.organism": "Organism",
   "set.graphLayout.opt.free": "Free",
   "set.graphShape": "Shape",
-  "set.graphShape.desc": "Organism layout: a vertebrate (one spine, branches either side) or a helix (two strands crossing at each tier). Saved in System/Agents/Map/layout.json; Cortex redraws the places within about 20 s.",
+  "set.graphShape.desc": "Organism layout: a vertebrate (one spine, branches either side) or a helix (the whole graph as one DNA molecule, ordered so linked notes sit close). Saved in System/Agents/Map/layout.json; Cortex redraws the places within about 20 s.",
   "set.graphShape.opt.vertebrate": "Vertebrate",
   "set.graphShape.opt.helix": "Helix",
   "graph.hyp.title": "Suggested link",

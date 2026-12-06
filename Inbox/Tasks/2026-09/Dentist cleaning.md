@@ -1,6 +1,6 @@
 ---
 title: Dentist cleaning
-date: 2026-09-01
+date: 2026-08-28
 tags:
   - showcase
 type: task
@@ -9,7 +9,7 @@ calendar: 2026-09-03
 start: "15:30"
 duration: 45
 done: 2026-09-04
-id: 20260901-20a787
+id: 20260828-ffb7ec
 cssclasses:
   - toolbar
 toolbar:
@@ -20,4 +20,4 @@ toolbar:
     path: Main
     icon: home
 ---
-Velit lorem do ut velit velit minim ullamco.
+Adipiscing cupidatat occaecat in sit proident do nulla labore culpa est esse ipsum.

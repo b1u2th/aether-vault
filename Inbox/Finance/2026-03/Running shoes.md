@@ -9,7 +9,7 @@ done: 2026-03-21
 kind: expense
 amount: 120
 category: sport
-id: 20260321-e0ff74
+id: 20260321-82aeb5
 cssclasses:
   - toolbar
 toolbar:

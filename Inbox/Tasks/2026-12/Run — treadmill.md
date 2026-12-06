@@ -1,15 +1,15 @@
 ---
 title: Run — treadmill
-date: 2026-11-28
+date: 2026-12-05
 tags:
   - showcase
 type: task
 status: queued
-calendar: 2026-12-05
+calendar: 2026-12-12
 start: "09:30"
 duration: 60
-done: 2026-12-06
-id: 20261128-6e677b
+done: 2026-12-13
+id: 20261205-78ec39
 cssclasses:
   - toolbar
 toolbar:
@@ -20,4 +20,4 @@ toolbar:
     path: Main
     icon: home
 ---
-Officia consectetur dolor culpa id duis consequat excepteur proident consectetur laborum id nulla eiusmod esse.
+Minim proident commodo lorem in commodo dolore officia dolor dolore officia aliquip mollit ut.

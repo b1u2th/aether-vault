@@ -1,11 +1,11 @@
 ---
 title: Talk — designing calm software
-date: 2026-11-28
+date: 2026-12-02
 tags:
   - showcase
 type: digest
 status: inbox
-id: 20261128-f7cb42
+id: 20261202-9d84ef
 cssclasses:
   - toolbar
 toolbar:
@@ -16,6 +16,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Consectetur minim ex proident commodo aliquip veniam occaecat laboris ut aute qui labore sint cillum. Culpa in in sit in adipiscing culpa cillum deserunt eiusmod eiusmod. Cupidatat qui sunt commodo in do laborum excepteur laborum ea lorem in.
+Minim in sed culpa id ex irure in. Duis sed ipsum ad minim pariatur adipiscing. Excepteur irure reprehenderit lorem nulla aute aliqua ut veniam commodo reprehenderit cupidatat occaecat incididunt ullamco.
 
-Fugiat ut irure consectetur fugiat sint dolore nostrud lorem officia nostrud officia. Magna cillum ea sed consequat dolor nulla mollit consequat dolore sit. Ullamco incididunt dolore aliquip proident aliquip tempor.
+Est anim enim aliquip reprehenderit deserunt dolor dolor deserunt incididunt. Est consectetur minim ex proident commodo aliquip veniam occaecat laboris ut aute qui labore. Cillum ex culpa in in sit in adipiscing culpa cillum deserunt eiusmod eiusmod.

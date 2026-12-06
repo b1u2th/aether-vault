@@ -1,12 +1,12 @@
 ---
 title: A better way to pack
-date: 2026-05-18
+date: 2026-05-20
 tags:
   - showcase
 type: capture
 status: done
 done: 2026-05-30
-id: 20260518-8e94aa
+id: 20260520-eb27a6
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Excepteur proident magna esse occaecat incididunt velit deserunt ut qui irure ad. Occaecat cupidatat aliqua amet mollit lorem exercitation elit consequat. In reprehenderit sit labore esse amet cillum tempor officia adipiscing et proident laborum dolore.
+Tempor ad culpa cillum consectetur duis ullamco elit in nulla irure occaecat ex. Amet in consequat sint reprehenderit voluptate exercitation nulla ut. Sit ad pariatur eiusmod sit voluptate ullamco sint est veniam enim.
 
-Id fugiat ut aute velit eu fugiat enim ut. Irure fugiat esse quis tempor commodo et lorem proident dolor culpa cupidatat. Sunt occaecat occaecat est consectetur in ex.
+Ut eiusmod voluptate mollit pariatur minim sed mollit proident consequat reprehenderit excepteur. Proident magna esse occaecat incididunt velit deserunt ut qui irure ad aliqua occaecat cupidatat aliqua. Mollit lorem exercitation elit consequat culpa in.

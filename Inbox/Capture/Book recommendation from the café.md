@@ -1,11 +1,11 @@
 ---
 title: Book recommendation from the café
-date: 2026-11-28
+date: 2026-12-02
 tags:
   - showcase
 type: capture
 status: inbox
-id: 20261128-df4dee
+id: 20261202-5dc0cc
 cssclasses:
   - toolbar
 toolbar:
@@ -16,6 +16,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Lorem nostrud in duis laborum enim dolor est voluptate. Aute amet cupidatat nostrud sint eu dolor qui sed tempor voluptate est sed dolor. Esse excepteur ex in dolore et quis tempor consectetur officia laborum.
+Nulla aliquip enim est lorem sit occaecat in ipsum velit amet minim deserunt. Sed mollit id culpa laboris ex lorem velit. Lorem labore sunt elit sit sed mollit in commodo.
 
-Quis ut ut lorem amet magna cupidatat sed. Amet pariatur non ea in adipiscing officia in consectetur dolor non laborum tempor in officia. Aliqua duis do elit aliquip reprehenderit sit sit laborum do minim ea.
+Ut lorem nostrud in duis laborum enim dolor est voluptate sunt aute amet. Nostrud sint eu dolor qui sed tempor voluptate est sed dolor duis esse. Ex in dolore et quis tempor consectetur officia laborum incididunt quis ut ut.

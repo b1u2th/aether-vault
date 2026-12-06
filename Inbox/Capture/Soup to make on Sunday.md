@@ -1,12 +1,12 @@
 ---
 title: Soup to make on Sunday
-date: 2026-10-06
+date: 2026-10-10
 tags:
   - showcase
 type: capture
 status: done
-done: 2026-10-12
-id: 20261006-f1a755
+done: 2026-10-16
+id: 20261010-f2558b
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Ut magna irure consectetur sed tempor excepteur consectetur sed quis minim nisi. Veniam est enim anim non elit amet enim sed sint nulla dolore amet deserunt id. In ex amet incididunt mollit nulla reprehenderit in.
+Irure pariatur cillum amet cillum deserunt exercitation exercitation sint aute consectetur. Ut sit consequat sed ut irure anim adipiscing exercitation proident dolore incididunt qui ut. Esse in voluptate fugiat aute aute tempor consequat irure ut in ex magna deserunt adipiscing.
 
-Duis voluptate adipiscing ipsum officia ut tempor amet adipiscing. Enim ad anim duis irure dolore et excepteur sed fugiat nisi nostrud. Dolor proident anim mollit labore sit nostrud consequat.
+Consectetur ad cupidatat anim consequat dolor amet elit. Enim sit qui ut mollit labore culpa dolore ut magna irure. Sed tempor excepteur consectetur sed quis minim.

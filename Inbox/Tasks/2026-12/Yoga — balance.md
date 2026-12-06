@@ -1,6 +1,6 @@
 ---
 title: Yoga — balance
-date: 2026-12-01
+date: 2026-12-05
 tags:
   - showcase
 type: task
@@ -9,7 +9,7 @@ calendar: 2026-12-16
 start: "18:00"
 duration: 60
 done: 2026-12-17
-id: 20261201-b75dc2
+id: 20261205-b3a510
 cssclasses:
   - toolbar
 toolbar:
@@ -20,4 +20,4 @@ toolbar:
     path: Main
     icon: home
 ---
-Est aute sed laboris tempor in laboris eu non eiusmod consectetur proident qui mollit aliqua.
+In ut laboris exercitation proident culpa consectetur laborum eiusmod id magna.

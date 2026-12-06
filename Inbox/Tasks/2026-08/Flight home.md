@@ -1,6 +1,6 @@
 ---
 title: Flight home
-date: 2026-08-08
+date: 2026-08-07
 tags:
   - showcase
 type: task
@@ -9,7 +9,7 @@ calendar: 2026-08-14
 start: "17:10"
 duration: 150
 done: 2026-08-15
-id: 20260808-ffb7ec
+id: 20260807-acf324
 cssclasses:
   - toolbar
 toolbar:
@@ -20,4 +20,4 @@ toolbar:
     path: Main
     icon: home
 ---
-Adipiscing cupidatat occaecat in sit proident do nulla labore culpa est esse ipsum.
+Fugiat est dolore ut nisi aliqua ad excepteur in.

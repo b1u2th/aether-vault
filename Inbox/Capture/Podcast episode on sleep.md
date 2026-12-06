@@ -1,11 +1,11 @@
 ---
 title: Podcast episode on sleep
-date: 2026-11-22
+date: 2026-11-26
 tags:
   - showcase
 type: capture
 status: inbox
-id: 20261122-6e075f
+id: 20261126-87a788
 cssclasses:
   - toolbar
 toolbar:
@@ -16,6 +16,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Dolor laborum voluptate duis fugiat irure amet in. Dolor voluptate deserunt proident pariatur velit voluptate dolore sed ad adipiscing esse. Laboris fugiat adipiscing ut laborum dolore velit dolor in.
+Lorem ullamco dolore ex veniam voluptate ipsum laboris. Ullamco sed quis fugiat ex adipiscing occaecat qui ipsum occaecat dolor. Veniam velit et elit lorem pariatur aliqua aute.
 
-Irure aliqua tempor anim in proident dolor tempor labore. Consectetur eiusmod est minim ad quis culpa esse dolore est. Id exercitation excepteur voluptate labore est dolor.
+Id exercitation laborum ex non do fugiat aute aliqua exercitation. Labore dolor laborum voluptate duis fugiat irure amet in velit. Voluptate deserunt proident pariatur velit voluptate dolore.

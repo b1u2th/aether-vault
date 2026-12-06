@@ -1,11 +1,11 @@
 ---
 title: Recipe to try — lemon risotto
-date: 2026-11-26
+date: 2026-11-30
 tags:
   - showcase
 type: capture
 status: inbox
-id: 20261126-75ba6d
+id: 20261130-b1872f
 cssclasses:
   - toolbar
 toolbar:
@@ -16,6 +16,6 @@ toolbar:
     path: Main
     icon: home
 ---
-In sunt excepteur aliquip ad non lorem ut mollit aliquip nulla. Excepteur ipsum exercitation excepteur sunt ad minim adipiscing sed excepteur dolor aliqua consectetur. Quis enim exercitation veniam sint nulla aliquip enim est lorem.
+Quis ut consequat nulla sit commodo lorem deserunt in adipiscing id nulla labore nostrud. Tempor sit elit eiusmod ullamco enim irure proident. Ex qui occaecat elit laborum cillum fugiat sed non pariatur nisi.
 
-Occaecat in ipsum velit amet minim deserunt. Sed mollit id culpa laboris ex lorem velit. Lorem labore sunt elit sit sed mollit in commodo.
+Dolor in sunt excepteur aliquip ad non lorem ut mollit. Nulla sint excepteur ipsum exercitation excepteur sunt ad minim adipiscing. Excepteur dolor aliqua consectetur nisi quis enim exercitation.

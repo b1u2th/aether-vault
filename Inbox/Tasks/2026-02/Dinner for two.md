@@ -1,6 +1,6 @@
 ---
 title: Dinner for two
-date: 2026-02-12
+date: 2026-02-09
 tags:
   - showcase
 type: task
@@ -9,7 +9,7 @@ calendar: 2026-02-14
 start: "19:30"
 duration: 120
 done: 2026-02-15
-id: 20260212-6d0f57
+id: 20260209-c1f44f
 cssclasses:
   - toolbar
 toolbar:
@@ -20,4 +20,4 @@ toolbar:
     path: Main
     icon: home
 ---
-Culpa qui dolore lorem veniam lorem sit enim mollit cupidatat reprehenderit consectetur magna dolore cillum.
+Consequat nulla consequat et est sint ut mollit commodo exercitation irure enim id ut.

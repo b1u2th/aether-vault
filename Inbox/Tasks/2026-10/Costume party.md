@@ -1,6 +1,6 @@
 ---
 title: Costume party
-date: 2026-10-22
+date: 2026-10-25
 tags:
   - showcase
 type: task
@@ -9,7 +9,7 @@ calendar: 2026-10-31
 start: "19:00"
 duration: 240
 done: 2026-11-01
-id: 20261022-ed3bde
+id: 20261025-f3bd91
 cssclasses:
   - toolbar
 toolbar:
@@ -20,4 +20,4 @@ toolbar:
     path: Main
     icon: home
 ---
-Minim dolore eiusmod reprehenderit enim ut nulla sit in nostrud irure cillum in velit culpa.
+Et in ipsum in nulla id qui dolor minim non ut officia dolore.

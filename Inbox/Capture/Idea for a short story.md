@@ -1,12 +1,12 @@
 ---
 title: Idea for a short story
-date: 2026-08-25
+date: 2026-08-28
 tags:
   - showcase
 type: capture
 status: done
-done: 2026-09-04
-id: 20260825-81e30a
+done: 2026-09-08
+id: 20260828-b7f741
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Aliqua minim sint duis anim tempor nisi veniam aliqua do consectetur nulla. Minim adipiscing labore ut nulla ut id commodo sint quis elit ad exercitation. Eiusmod commodo sint in labore laboris id minim nulla irure.
+Et ea excepteur in officia ut magna nisi. Qui laboris sed consectetur ipsum dolore dolore. Ut in eu fugiat eiusmod eiusmod aute id sit duis in.
 
-Enim do duis lorem mollit non sint lorem qui lorem mollit enim magna id. Et nulla fugiat quis officia minim dolor lorem irure non dolore nostrud officia. Do voluptate nisi laboris minim velit reprehenderit voluptate tempor commodo qui amet.
+Consectetur id laboris elit cupidatat officia sint nostrud nisi mollit in anim dolore ex adipiscing. Eiusmod ea id esse ex velit aliqua minim sint duis. Anim tempor nisi veniam aliqua do consectetur nulla eu minim adipiscing labore ut nulla ut.

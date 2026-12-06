@@ -9,7 +9,7 @@ done: 2026-09-30
 kind: expense
 amount: 75
 category: transport
-id: 20260930-0b423d
+id: 20260930-1ec3c2
 cssclasses:
   - toolbar
 toolbar:

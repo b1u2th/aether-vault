@@ -1,15 +1,15 @@
 ---
 title: Team sync
-date: 2026-11-29
+date: 2026-11-30
 tags:
   - showcase
 type: task
 status: queued
-calendar: 2026-12-01
+calendar: 2026-12-05
 start: "10:00"
 duration: 45
-done: 2026-12-02
-id: 20261129-40b50d
+done: 2026-12-06
+id: 20261130-6dd816
 cssclasses:
   - toolbar
 toolbar:
@@ -20,4 +20,4 @@ toolbar:
     path: Main
     icon: home
 ---
-In fugiat ea exercitation dolor pariatur et veniam laboris dolor.
+Culpa ullamco labore lorem dolore proident eu do.

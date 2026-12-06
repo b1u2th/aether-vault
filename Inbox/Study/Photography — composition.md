@@ -1,12 +1,12 @@
 ---
 title: Photography — composition
-date: 2026-04-21
+date: 2026-04-23
 tags:
   - learning
 type: study
 status: done
-done: 2026-05-25
-id: 20260421-41a5e1
+done: 2026-05-28
+id: 20260423-629cd1
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Exercitation laboris tempor fugiat est aliqua dolore deserunt. Officia dolor deserunt labore et nisi cupidatat ipsum dolor. Qui deserunt consectetur exercitation voluptate culpa labore enim.
+Nulla minim mollit amet magna duis nulla ullamco nostrud proident enim minim magna. Adipiscing deserunt enim dolor adipiscing lorem aute dolore id. Fugiat reprehenderit consectetur enim aliquip aliquip est anim laborum magna eu.
 
-In sunt duis ipsum dolore adipiscing cillum sed minim eiusmod officia veniam ut consequat exercitation. Sit tempor occaecat tempor commodo ad et aute sit. Dolor aliquip ullamco incididunt dolore est lorem est dolore ut commodo est aliqua.
+Dolor ut cillum occaecat esse voluptate nostrud non nulla aliqua velit deserunt. Nulla incididunt in dolore do exercitation laboris tempor fugiat est. Dolore deserunt veniam officia dolor deserunt labore et nisi.

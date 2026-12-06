@@ -1,12 +1,12 @@
 ---
 title: Camera settings for night shots
-date: 2026-11-03
+date: 2026-11-07
 tags:
   - showcase
 type: capture
 status: done
-done: 2026-11-13
-id: 20261103-507b2f
+done: 2026-11-17
+id: 20261107-3479ab
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Ut veniam dolor cupidatat tempor laborum nulla dolor commodo id ea sit sed. Deserunt ullamco consectetur officia qui ea ea. Lorem ullamco dolore ex veniam voluptate ipsum laboris.
+Dolor laborum reprehenderit quis labore nostrud reprehenderit dolore ut dolore minim. Non commodo reprehenderit occaecat pariatur dolor aliqua sed mollit in cupidatat. Proident sint culpa in irure adipiscing lorem ipsum nulla ea et laborum ea.
 
-Ullamco sed quis fugiat ex adipiscing occaecat qui ipsum occaecat dolor. Veniam velit et elit lorem pariatur aliqua aute. Id exercitation laborum ex non do fugiat aute aliqua exercitation.
+Nisi laboris velit qui enim lorem amet. Irure est laborum enim pariatur ut veniam dolor cupidatat tempor laborum nulla dolor. Id ea sit sed adipiscing deserunt ullamco consectetur officia qui ea.

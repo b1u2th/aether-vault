@@ -29,7 +29,50 @@
   },
   "appIcons": {},
   "tabIcons": {},
-  "fileIcons": {},
+  "fileIcons": {
+    "Calendar.md": {
+      "icon": "lucide-calendar"
+    },
+    "Main.md": {
+      "icon": "lucide-home"
+    },
+    "System": {
+      "icon": "lucide-cog"
+    },
+    "System/Assets": {
+      "icon": "lucide-file-stack"
+    },
+    "System/Bases": {
+      "icon": "lucide-database"
+    },
+    "System/Bases/Daily Notes Index.base": {
+      "icon": "lucide-calendar"
+    },
+    "System/Bases/Films & Series.base": {
+      "icon": "lucide-film"
+    },
+    "System/Dashboard": {
+      "icon": "question-mark-glyph"
+    },
+    "System/Dashboard/Merits.md": {
+      "icon": "lucide-award"
+    },
+    "System/LandingPages": {
+      "icon": "lucide-layout-dashboard"
+    },
+    "System/LandingPages/Overview.md": {
+      "icon": "lucide-telescope"
+    },
+    "System/Scripts": {
+      "icon": "lucide-code"
+    },
+    "System/Templates": {
+      "icon": "templater-icon"
+    },
+    "System/Templates/Template-Task.md": {
+      "icon": "lucide-target"
+    }
+  },
   "bookmarkIcons": {},
   "tagIcons": {},
   "propertyIcons": {},

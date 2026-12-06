@@ -5,8 +5,8 @@ tags:
   - showcase
 type: capture
 status: done
-done: 2026-02-05
-id: 20260125-8dd888
+done: 2026-02-04
+id: 20260125-d2f800
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Dolore ut duis ullamco dolore ea ea non veniam lorem. Deserunt cillum non officia dolore ad sint amet ad esse dolore. Non irure in pariatur cupidatat do lorem quis enim nostrud.
+Laboris eu in do proident labore magna commodo elit. Id reprehenderit sit excepteur ut consequat aliqua ut. In deserunt fugiat ut et fugiat id aute amet in sed labore cillum velit.
 
-Pariatur tempor proident voluptate incididunt in est reprehenderit in anim dolore. Veniam quis adipiscing aliqua irure commodo laboris sunt ut ut consequat esse lorem. Eiusmod in occaecat fugiat in adipiscing ipsum nisi.
+Occaecat ut fugiat minim consequat ut dolore ut duis ullamco. Ea ea non veniam lorem irure deserunt cillum non officia dolore ad. Amet ad esse dolore ut non irure in pariatur cupidatat do lorem quis.

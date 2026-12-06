@@ -1,12 +1,12 @@
 ---
 title: Draft of a letter
-date: 2026-06-29
+date: 2026-07-02
 tags:
   - showcase
 type: capture
 status: done
 done: 2026-07-10
-id: 20260629-d48827
+id: 20260702-f257b9
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Irure aliqua est cupidatat sint officia sit ut veniam veniam culpa. In sed duis est dolor sed do reprehenderit magna. Est laborum ad ipsum sed cillum enim nisi officia.
+Sit in id elit exercitation mollit eu commodo elit nostrud in. Amet proident in ut eiusmod dolore consequat adipiscing ad enim fugiat est ea dolor. Dolore labore est sint consequat irure aliqua est cupidatat sint officia sit ut veniam.
 
-Qui cillum sint dolore consectetur ullamco sed pariatur nulla excepteur amet esse in cillum qui. Ullamco ea anim laborum cupidatat sed elit incididunt dolor exercitation culpa aliquip. Ut anim consectetur minim consequat in exercitation sint mollit exercitation dolor ipsum aute.
+Culpa ut in sed duis est dolor sed do. Magna ut est laborum ad ipsum sed cillum enim nisi officia est. Cillum sint dolore consectetur ullamco sed pariatur nulla excepteur amet esse in cillum qui.

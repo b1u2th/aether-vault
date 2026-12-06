@@ -4,7 +4,7 @@ date: 2026-11-23
 tags:
   - showcase
 type: task
-status: queued
+status: done
 calendar: 2026-12-02
 start: "18:00"
 duration: 60

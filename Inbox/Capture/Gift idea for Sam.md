@@ -5,8 +5,8 @@ tags:
   - showcase
 type: capture
 status: done
-done: 2026-01-08
-id: 20251228-245dd7
+done: 2026-01-04
+id: 20251228-c35ec9
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Culpa mollit voluptate fugiat occaecat fugiat non minim ipsum magna dolor commodo elit ut tempor. Pariatur eu ut exercitation ut nulla dolore consectetur nulla. Ipsum labore elit elit ipsum anim ea labore in voluptate ut.
+Anim aute velit in ea est irure tempor qui ullamco qui. Ullamco laboris magna in sit lorem tempor cillum. Nostrud labore enim veniam tempor aliqua esse fugiat dolor lorem laboris deserunt do est culpa.
 
-Veniam ea sint labore aute quis culpa consectetur. Ut veniam incididunt ut amet reprehenderit adipiscing nulla sit quis culpa tempor. Minim magna dolor ullamco dolore labore ut dolore fugiat et ex.
+Voluptate fugiat occaecat fugiat non minim ipsum magna dolor commodo elit ut tempor ad pariatur. Ut exercitation ut nulla dolore consectetur nulla aute ipsum labore elit elit ipsum. Ea labore in voluptate ut incididunt veniam ea sint labore aute quis culpa consectetur in.

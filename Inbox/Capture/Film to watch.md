@@ -1,12 +1,12 @@
 ---
 title: Film to watch
-date: 2026-04-05
+date: 2026-04-07
 tags:
   - showcase
 type: capture
 status: done
-done: 2026-04-15
-id: 20260405-92b577
+done: 2026-04-13
+id: 20260407-dfb874
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Dolore magna aliquip sint dolor sed in aliqua et aliqua sit nostrud velit. Mollit in reprehenderit ullamco in fugiat ut proident pariatur ea mollit adipiscing tempor eiusmod. Aute aute sed est exercitation amet exercitation commodo proident nisi tempor ut id culpa dolore.
+Non voluptate dolore culpa anim sit ullamco laborum dolor. Sint anim velit in sed excepteur cupidatat ut mollit. Voluptate duis dolore ut incididunt est lorem nostrud non aliqua.
 
-Aliquip reprehenderit cillum exercitation veniam officia ut laboris nulla occaecat duis. Officia duis sit do in consequat nulla ea. In adipiscing ut ex cupidatat eiusmod fugiat dolore do velit sit.
+Fugiat dolore magna aliquip sint dolor sed in aliqua et aliqua. Nostrud velit proident mollit in reprehenderit ullamco. Fugiat ut proident pariatur ea mollit adipiscing tempor eiusmod aute aute sed.

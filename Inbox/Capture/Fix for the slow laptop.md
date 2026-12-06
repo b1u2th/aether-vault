@@ -1,12 +1,12 @@
 ---
 title: Fix for the slow laptop
-date: 2026-04-20
+date: 2026-04-21
 tags:
   - showcase
 type: capture
 status: done
-done: 2026-04-29
-id: 20260420-ef6be9
+done: 2026-05-02
+id: 20260421-694ec7
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Proident consequat mollit in sunt labore enim ad do aute ut et. Adipiscing eu duis ut ut consequat laboris minim elit anim ullamco ut elit. Tempor aute eiusmod id ea nisi in ut.
+Exercitation commodo proident nisi tempor ut id. Dolore consequat aliquip reprehenderit cillum exercitation veniam officia ut laboris nulla occaecat duis labore. Duis sit do in consequat nulla ea ex in adipiscing ut ex cupidatat eiusmod.
 
-Exercitation exercitation eiusmod eu id anim commodo pariatur quis culpa quis sed eiusmod sunt reprehenderit. Dolore sit aute velit et ut culpa aute culpa consectetur nulla. Proident sed sed esse nostrud irure est cillum dolore enim in.
+Dolore do velit sit in in reprehenderit proident consequat mollit in sunt labore. Ad do aute ut et eu adipiscing eu duis. Ut consequat laboris minim elit anim ullamco ut elit incididunt.

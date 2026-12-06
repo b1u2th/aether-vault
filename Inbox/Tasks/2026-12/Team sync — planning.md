@@ -1,6 +1,6 @@
 ---
 title: Team sync — planning
-date: 2026-11-29
+date: 2026-11-30
 tags:
   - showcase
 type: task
@@ -9,7 +9,7 @@ calendar: 2026-12-07
 start: "10:00"
 duration: 45
 done: 2026-12-08
-id: 20261129-e129c4
+id: 20261130-6e677b
 cssclasses:
   - toolbar
 toolbar:
@@ -20,4 +20,4 @@ toolbar:
     path: Main
     icon: home
 ---
-Velit ea in amet cillum aliqua cillum ut nostrud ut est ex.
+Officia consectetur dolor culpa id duis consequat excepteur proident consectetur laborum id nulla eiusmod esse.

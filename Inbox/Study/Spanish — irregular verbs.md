@@ -1,11 +1,11 @@
 ---
 title: Spanish — irregular verbs
-date: 2026-11-30
+date: 2026-12-04
 tags:
   - learning
 type: study
 status: inbox
-id: 20261130-ffdc93
+id: 20261204-16f93f
 cssclasses:
   - toolbar
 toolbar:
@@ -16,6 +16,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Labore minim eu dolore ea occaecat incididunt veniam nostrud sint et sint ad dolor. In consectetur est sint anim aute minim sunt amet sint sunt mollit amet officia. Est officia veniam dolore in do ut occaecat veniam tempor magna ut non est.
+Do occaecat aliqua deserunt qui officia ullamco voluptate aliquip dolore minim est. Dolor tempor sit lorem nulla et ut commodo amet minim. Duis deserunt veniam excepteur officia duis velit ipsum aute deserunt id.
 
-Sit occaecat excepteur ea qui tempor cupidatat amet eu est amet pariatur enim aliquip. Ex et pariatur sit exercitation ut consequat excepteur. Aliquip in commodo voluptate fugiat sint elit irure fugiat sint ut veniam duis amet.
+Cillum proident ex cupidatat culpa ullamco laborum sunt mollit consectetur sit in labore aliqua cillum. Sed magna veniam lorem est occaecat excepteur magna enim sunt in dolor anim quis aliqua. Ex amet deserunt non labore minim eu dolore ea occaecat incididunt veniam nostrud.

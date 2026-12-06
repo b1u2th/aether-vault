@@ -1,15 +1,15 @@
 ---
 title: Call the landlord
-date: 2026-11-27
+date: 2026-12-04
 tags:
   - showcase
 type: task
 status: queued
-calendar: 2026-12-03
+calendar: 2026-12-07
 start: "11:00"
 duration: 15
-done: 2026-12-04
-id: 20261127-594269
+done: 2026-12-08
+id: 20261204-e7eb85
 cssclasses:
   - toolbar
 toolbar:
@@ -20,4 +20,4 @@ toolbar:
     path: Main
     icon: home
 ---
-Anim lorem elit incididunt sint sed do officia in qui aliqua sit proident.
+Commodo deserunt proident nostrud dolor esse aliqua velit aliquip qui commodo id ipsum.

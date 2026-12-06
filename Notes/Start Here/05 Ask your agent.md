@@ -1,9 +1,9 @@
 ---
-id: 20261201-7de5b6
+id: 20261205-7de5b6
 title: Ask your agent
 type: evergreen
 status: active
-date: 2026-12-01
+date: 2026-12-05
 access: shared
 tags:
   - tutorial
@@ -19,12 +19,9 @@ toolbar:
 ---
 # Ask your agent
 
-> [!note] Needs Cortex (coming later)
-> This step needs **Cortex**, which isn't part of this release yet. Read on for what it will do; the `access` property below already works as a label today.
+Æther doesn't come with an AI. Bring your own: Claude Code, Codex, Hermes, or anything that speaks MCP. They all reach the vault the same way, through **Cortex**, a local memory server that indexes your notes and answers with citations.
 
-Æther doesn't come with an AI. Bring your own: Claude Code, Codex, Hermes, or anything that speaks MCP. They will all reach the vault the same way, through **Cortex**, a local memory server that indexes your notes and answers with citations.
-
-Setting it up will be one command. It writes the config for the assistant you pick and shows you the file before it touches anything. Your API key stays in your own environment, never in the vault.
+Setting it up is one command. It writes the config for the harness you pick and shows you the file before it touches anything. Your API key stays in your own environment, never in the vault. See the quick-start's `harness_setup.py`.
 
 **What the agent can see** depends on each note's `access` property:
 
@@ -37,6 +34,6 @@ Setting it up will be one command. It writes the config for the assistant you pi
 
 A blank `access` counts as `local`, so a new note stays private until you say otherwise. These tutorial notes are `shared`, which makes them safe to test with.
 
-**Do (once Cortex ships):** connect your assistant and ask it: *"What does my vault say about the calendar?"* It should answer from [[04 The calendar]] and cite it.
+**Do:** once your harness is connected, ask it: *"What does my vault say about the calendar?"* It should answer from [[04 The calendar]] and cite it.
 
 Next: [[06 Bring your old vault]]

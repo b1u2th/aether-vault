@@ -1,11 +1,11 @@
 ---
 title: Idea for a weekend trip
-date: 2026-11-30
+date: 2026-12-04
 tags:
   - showcase
 type: capture
 status: inbox
-id: 20261130-b6de71
+id: 20261204-037290
 cssclasses:
   - toolbar
 toolbar:
@@ -16,6 +16,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Magna fugiat in nisi ut dolore do enim elit. Mollit do officia excepteur lorem dolore do id deserunt. In in minim elit voluptate in magna nostrud incididunt aliquip dolor officia est ut proident.
+Magna cupidatat sed est amet pariatur non. In adipiscing officia in consectetur dolor non laborum tempor in officia. Aliqua duis do elit aliquip reprehenderit sit sit laborum do minim ea.
 
-Culpa duis do quis pariatur ipsum dolore et. Voluptate qui adipiscing voluptate ut adipiscing reprehenderit sed aliquip dolore laborum sed. Nostrud commodo duis aute in reprehenderit cupidatat qui fugiat.
+Veniam magna fugiat in nisi ut dolore do enim elit enim mollit. Officia excepteur lorem dolore do id deserunt in. Minim elit voluptate in magna nostrud incididunt aliquip dolor officia est ut.

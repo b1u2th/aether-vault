@@ -12,7 +12,7 @@ date-published: 2016-01-01
 location-published:
   - "[[Ireland]]"
 pages: "224"
-finished: 2026-05-15
+finished: 2026-05-19
 bookmark:
 ---
 Essays on goodbyes: houses, cities, jobs and the people who stay.

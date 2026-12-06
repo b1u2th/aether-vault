@@ -1,12 +1,12 @@
 ---
 title: Garden layout sketch
-date: 2026-07-28
+date: 2026-07-30
 tags:
   - showcase
 type: capture
 status: done
-done: 2026-08-05
-id: 20260728-4b678d
+done: 2026-08-11
+id: 20260730-22dddc
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Dolore esse ad amet et adipiscing voluptate nostrud dolor voluptate adipiscing. Amet do deserunt pariatur minim cupidatat ad. Ut quis et ut veniam minim excepteur.
+Amet adipiscing ullamco mollit qui ut ut dolor dolore in adipiscing in. Eiusmod veniam duis tempor in anim commodo. Dolore minim sit velit sunt ut sint excepteur commodo.
 
-Officia sunt ut reprehenderit amet lorem esse laboris sint ullamco excepteur ea. Enim ut nisi aliqua enim officia ad est. Cupidatat ut laboris consequat occaecat nulla irure fugiat cupidatat incididunt eiusmod.
+Voluptate aliqua irure dolore esse ad amet. Adipiscing voluptate nostrud dolor voluptate adipiscing elit amet. Deserunt pariatur minim cupidatat ad lorem ut quis.

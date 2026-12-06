@@ -1,6 +1,6 @@
 ---
 title: New year dinner with friends
-date: 2026-01-04
+date: 2026-01-07
 tags:
   - showcase
 type: task
@@ -9,7 +9,7 @@ calendar: 2026-01-09
 start: "19:00"
 duration: 150
 done: 2026-01-10
-id: 20260104-c1f44f
+id: 20260107-d8d2dd
 cssclasses:
   - toolbar
 toolbar:
@@ -20,4 +20,4 @@ toolbar:
     path: Main
     icon: home
 ---
-Consequat nulla consequat et est sint ut mollit commodo exercitation irure enim id ut.
+Nulla ipsum non consectetur velit laboris proident non quis ut velit.

@@ -1,6 +1,6 @@
 ---
 title: Midsummer picnic
-date: 2026-06-13
+date: 2026-06-16
 tags:
   - showcase
 type: task
@@ -9,7 +9,7 @@ calendar: 2026-06-21
 start: "13:00"
 duration: 240
 done: 2026-06-22
-id: 20260613-2d325b
+id: 20260616-31b50a
 cssclasses:
   - toolbar
 toolbar:
@@ -20,4 +20,4 @@ toolbar:
     path: Main
     icon: home
 ---
-Id dolor proident esse dolore esse reprehenderit ipsum mollit minim.
+Eiusmod dolore nisi eiusmod irure aliqua non ut dolor ad incididunt id dolor.

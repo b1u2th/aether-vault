@@ -1,12 +1,12 @@
 ---
 title: Podcast — money basics
-date: 2026-10-14
+date: 2026-10-18
 tags:
   - showcase
 type: digest
 status: done
-done: 2026-11-06
-id: 20261014-af1d4b
+done: 2026-10-30
+id: 20261018-19de75
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Tempor veniam exercitation ipsum commodo enim elit veniam sint sint qui elit laborum. Incididunt laborum esse id sunt elit dolore dolore excepteur ipsum in aliquip nostrud dolor. Minim in sed culpa id ex irure in.
+Ex ullamco dolor pariatur consectetur eu excepteur nulla reprehenderit. Sunt reprehenderit consectetur dolor veniam tempor lorem proident enim. Dolor dolor veniam officia anim irure laborum ullamco cupidatat dolor culpa pariatur sunt ad.
 
-Duis sed ipsum ad minim pariatur adipiscing. Excepteur irure reprehenderit lorem nulla aute aliqua ut veniam commodo reprehenderit cupidatat occaecat incididunt ullamco. Est anim enim aliquip reprehenderit deserunt dolor dolor deserunt incididunt.
+Excepteur tempor veniam exercitation ipsum commodo enim elit veniam sint sint qui. Laborum officia incididunt laborum esse id sunt. Dolore dolore excepteur ipsum in aliquip nostrud.

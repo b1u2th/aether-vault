@@ -1,15 +1,15 @@
 ---
 title: Dentist
-date: 2026-11-24
+date: 2026-12-03
 tags:
   - showcase
 type: task
 status: queued
-calendar: 2026-12-01
+calendar: 2026-12-05
 start: "15:30"
 duration: 60
-done: 2026-12-02
-id: 20261124-bff1d8
+done: 2026-12-06
+id: 20261203-40b50d
 cssclasses:
   - toolbar
 toolbar:
@@ -20,4 +20,4 @@ toolbar:
     path: Main
     icon: home
 ---
-Ad exercitation duis do consequat amet in ipsum do aliqua.
+In fugiat ea exercitation dolor pariatur et veniam laboris dolor.

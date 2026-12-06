@@ -1,12 +1,12 @@
 ---
 title: Essay — on walking
-date: 2026-05-05
+date: 2026-05-07
 tags:
   - showcase
 type: digest
 status: done
-done: 2026-05-20
-id: 20260505-06f1fd
+done: 2026-05-30
+id: 20260507-d9b72b
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Voluptate amet officia sit elit officia ex tempor excepteur sint qui quis do. Deserunt aliqua cillum minim minim do amet amet tempor anim fugiat lorem. Est adipiscing in dolor esse ut in eu magna tempor ex id id.
+Proident duis deserunt labore eiusmod id ex occaecat lorem mollit officia. Culpa sed duis pariatur velit fugiat laborum enim duis dolor. Sint enim non culpa exercitation ut enim velit culpa quis dolor esse.
 
-Sit laboris aliqua ea ut adipiscing sit laboris aute ad labore sit enim qui. Incididunt id dolore qui consequat laborum non duis esse aliquip proident excepteur tempor ullamco lorem. Cillum in veniam irure ut sint in in ea nisi eu.
+Reprehenderit ullamco cupidatat ullamco ipsum cupidatat voluptate amet officia sit. Officia ex tempor excepteur sint qui quis. Voluptate deserunt aliqua cillum minim minim do amet.

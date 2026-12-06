@@ -12,7 +12,7 @@ date-published: 2021-01-01
 location-published:
   - "[[Canada]]"
 pages: "180"
-finished: 2026-11-01
+finished: 2026-11-05
 bookmark:
 ---
 A tin robot builds a telescope to find the star it was named after.

@@ -582,7 +582,7 @@
   "set.graphLayout.opt.organism": "オーガニズム",
   "set.graphLayout.opt.free": "フリー",
   "set.graphShape": "形",
-  "set.graphShape.desc": "オーガニズムのレイアウト：脊椎（一本の背骨から左右に枝）またはらせん（各段で交差する二本の鎖）。System/Agents/Map/layout.json に保存され、Cortex が約 20 秒で配置し直します。",
+  "set.graphShape.desc": "オーガニズムの配置：脊椎（中央に背骨、両側に枝）か、らせん（グラフ全体を一つのDNA分子とし、リンクしたノートが近くに来るよう並べる）。System/Agents/Map/layout.json に保存され、Cortex が約20秒で位置を描き直します。",
   "set.graphShape.opt.vertebrate": "脊椎",
   "set.graphShape.opt.helix": "らせん",
   "graph.hyp.title": "提案リンク",

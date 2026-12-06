@@ -1,12 +1,12 @@
 ---
 title: Talk — writing every day
-date: 2026-08-21
+date: 2026-08-24
 tags:
   - showcase
 type: digest
 status: done
-done: 2026-09-07
-id: 20260821-f4925a
+done: 2026-09-16
+id: 20260824-70e604
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Ipsum velit ex sint ut velit ut minim ipsum. Occaecat ad id in duis quis irure veniam id nisi minim fugiat dolor. Dolore est nisi quis nostrud nisi ad officia esse irure tempor velit id.
+Reprehenderit pariatur quis sint duis velit ut. Proident amet occaecat non ullamco deserunt nulla sint dolor anim quis est non et. Deserunt ea esse irure dolore excepteur ex deserunt aute amet consectetur voluptate qui dolore ipsum.
 
-Adipiscing enim ex ullamco dolor pariatur consectetur. Excepteur nulla reprehenderit ad sunt reprehenderit consectetur dolor veniam tempor lorem proident enim. Dolor dolor veniam officia anim irure laborum ullamco cupidatat dolor culpa pariatur sunt ad.
+Ex sint ut velit ut minim ipsum nulla occaecat ad id in. Quis irure veniam id nisi minim fugiat dolor sint dolore est. Quis nostrud nisi ad officia esse irure tempor velit id.

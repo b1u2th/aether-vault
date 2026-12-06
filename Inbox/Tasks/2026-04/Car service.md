@@ -1,6 +1,6 @@
 ---
 title: Car service
-date: 2026-04-14
+date: 2026-04-10
 tags:
   - showcase
 type: task
@@ -9,7 +9,7 @@ calendar: 2026-04-18
 start: "08:30"
 duration: 90
 done: 2026-04-19
-id: 20260414-51963a
+id: 20260410-a0e2f6
 cssclasses:
   - toolbar
 toolbar:
@@ -20,4 +20,4 @@ toolbar:
     path: Main
     icon: home
 ---
-Incididunt excepteur enim in consectetur id est et occaecat proident exercitation duis.
+In voluptate ut duis nulla in magna labore ut eu tempor ut tempor proident.

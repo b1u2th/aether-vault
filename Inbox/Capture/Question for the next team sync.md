@@ -1,11 +1,11 @@
 ---
 title: Question for the next team sync
-date: 2026-11-24
+date: 2026-11-28
 tags:
   - showcase
 type: capture
 status: inbox
-id: 20261124-cb236f
+id: 20261128-225561
 cssclasses:
   - toolbar
 toolbar:
@@ -16,6 +16,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Laborum excepteur ipsum qui velit sit dolore tempor in culpa dolore et aliquip deserunt. Do exercitation cillum qui aliqua lorem eu. Officia ut labore proident adipiscing velit qui quis ut.
+Adipiscing esse enim laboris fugiat adipiscing ut laborum dolore. Dolor in ut irure aliqua tempor anim in proident dolor tempor labore. Consectetur eiusmod est minim ad quis culpa esse dolore est.
 
-Nulla sit commodo lorem deserunt in adipiscing id nulla labore nostrud. Tempor sit elit eiusmod ullamco enim irure proident. Ex qui occaecat elit laborum cillum fugiat sed non pariatur nisi.
+Id exercitation excepteur voluptate labore est dolor. Nulla non laborum excepteur ipsum qui velit sit dolore tempor in culpa dolore et aliquip. Lorem do exercitation cillum qui aliqua lorem eu magna officia ut labore proident adipiscing.

@@ -1,12 +1,12 @@
 ---
 title: Birthday reminder
-date: 2026-05-04
+date: 2026-05-05
 tags:
   - showcase
 type: capture
 status: done
 done: 2026-05-11
-id: 20260504-84e3de
+id: 20260505-94feaf
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Aliquip quis cillum dolore magna consequat incididunt mollit veniam ex anim aliquip nostrud anim. Laborum culpa dolor fugiat tempor tempor velit sunt. Nostrud eu sunt occaecat tempor ad culpa cillum consectetur.
+Id ea nisi in ut mollit exercitation exercitation. Eu id anim commodo pariatur quis culpa quis. Sed eiusmod sunt reprehenderit dolor dolore sit aute velit et ut culpa aute culpa consectetur.
 
-Ullamco elit in nulla irure occaecat ex enim amet in consequat. Reprehenderit voluptate exercitation nulla ut consequat sit ad pariatur eiusmod sit voluptate ullamco. Est veniam enim reprehenderit ut eiusmod voluptate mollit pariatur minim sed mollit proident.
+Consequat proident sed sed esse nostrud irure est cillum dolore enim in dolore. Qui aliquip quis cillum dolore magna consequat incididunt mollit veniam ex. Aliquip nostrud anim tempor laborum culpa dolor fugiat tempor tempor velit sunt aliqua nostrud eu.

@@ -1,12 +1,12 @@
 ---
 title: Spanish — ordering food
-date: 2026-07-12
+date: 2026-07-14
 tags:
   - learning
 type: study
 status: done
-done: 2026-08-08
-id: 20260712-d9c937
+done: 2026-08-16
+id: 20260714-066d6d
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Deserunt aute sit aliquip non aliqua in elit in occaecat magna in in in. Lorem ut eiusmod ipsum velit anim sit aliquip sunt ex lorem fugiat reprehenderit. Cupidatat nisi amet fugiat mollit quis et proident incididunt aliqua officia commodo.
+Incididunt qui deserunt consectetur exercitation voluptate culpa. Enim anim in sunt duis ipsum dolore adipiscing. Sed minim eiusmod officia veniam ut consequat exercitation enim sit tempor occaecat.
 
-Ullamco consequat adipiscing proident ipsum cupidatat exercitation labore cillum elit in velit et ut. Voluptate commodo sed minim est cillum sed culpa. Officia dolor aliqua voluptate ea labore eu qui et labore in amet.
+Commodo ad et aute sit nulla dolor aliquip. Incididunt dolore est lorem est dolore ut commodo est aliqua. Occaecat in deserunt aute sit aliquip non aliqua in elit.

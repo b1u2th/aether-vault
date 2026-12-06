@@ -1,6 +1,6 @@
 ---
 title: Team sync — roadmap
-date: 2026-12-01
+date: 2026-12-05
 tags:
   - showcase
 type: task
@@ -9,7 +9,7 @@ calendar: 2026-12-14
 start: "10:00"
 duration: 45
 done: 2026-12-15
-id: 20261201-b3a510
+id: 20261205-cd079e
 cssclasses:
   - toolbar
 toolbar:
@@ -20,4 +20,4 @@ toolbar:
     path: Main
     icon: home
 ---
-In ut laboris exercitation proident culpa consectetur laborum eiusmod id magna.
+Nisi proident esse proident officia proident occaecat dolore quis aliqua excepteur veniam consectetur do deserunt.

@@ -1,6 +1,6 @@
 ---
 title: Phone bill
-date: 2026-12-01
+date: 2026-12-05
 tags:
   - showcase
 type: finance
@@ -11,7 +11,7 @@ amount: 45
 recurring: monthly
 category: phone
 due: 2026-12-20
-id: 20261201-30b435
+id: 20261205-30b435
 cssclasses:
   - toolbar
 toolbar:

@@ -1,12 +1,12 @@
 ---
 title: Physio exercises
-date: 2026-09-17
+date: 2026-09-21
 tags:
   - showcase
 type: health
 status: done
-done: 2026-11-04
-id: 20260917-0ed0b1
+done: 2026-10-26
+id: 20260921-0fa393
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Ut dolor mollit aliqua aliquip elit pariatur et excepteur sit qui deserunt. Enim sunt id veniam exercitation ut ea do magna. Cupidatat laborum aliquip ullamco veniam sint aliquip laboris sed.
+Quis aliqua ad excepteur sit aute esse. Enim incididunt minim id ut dolor tempor id eiusmod minim anim excepteur dolor labore reprehenderit. Consectetur dolore ex pariatur minim eu voluptate cillum in exercitation laboris consequat.
 
-Culpa et in ad ullamco do incididunt et est do ut exercitation consequat. Anim non id mollit enim ex dolore qui sunt. Dolore sit aute in ullamco ex sed in dolor eiusmod ex quis.
+Nisi non est amet aute nisi anim sunt ipsum irure excepteur ullamco cupidatat. Ut ullamco nisi qui amet aute sunt nisi dolor ut laboris. Adipiscing enim non occaecat aliquip elit eu sunt.

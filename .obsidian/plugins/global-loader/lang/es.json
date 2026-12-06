@@ -593,7 +593,7 @@
   "set.graphLayout.opt.organism": "Organismo",
   "set.graphLayout.opt.free": "Libre",
   "set.graphShape": "Forma",
-  "set.graphShape.desc": "Disposición del organismo: un vertebrado (una columna, ramas a ambos lados) o una hélice (dos hebras que se cruzan en cada nivel). Se guarda en System/Agents/Map/layout.json; Cortex recoloca las notas en unos 20 s.",
+  "set.graphShape.desc": "Diseño de organismo: un vertebrado (una columna, ramas a ambos lados) o una hélice (todo el grafo como una molécula de ADN, ordenada para que las notas enlazadas queden cerca). Se guarda en System/Agents/Map/layout.json; Cortex redibuja las posiciones en unos 20 s.",
   "set.graphShape.opt.vertebrate": "Vertebrado",
   "set.graphShape.opt.helix": "Hélice",
   "graph.hyp.title": "Enlace sugerido",

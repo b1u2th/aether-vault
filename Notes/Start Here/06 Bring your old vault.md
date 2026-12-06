@@ -1,9 +1,9 @@
 ---
-id: 20261201-fd2afe
+id: 20261205-fd2afe
 title: Bring your old vault
 type: evergreen
 status: active
-date: 2026-12-01
+date: 2026-12-05
 access: shared
 tags:
   - tutorial
@@ -19,14 +19,9 @@ toolbar:
 ---
 # Bring your old vault
 
-> [!note] Needs Cortex (coming later)
-> Import runs through **Cortex**, which isn't part of this release yet. Until then you can copy notes in by hand: Æther reads any Markdown, and a note without Æther's properties still opens, links and searches normally.
-
 Any vault, any folders, any properties, most languages. Your old vault is never changed: notes are copied, never moved.
 
-Once Cortex is installed, the drop zone on an empty tab needs one setting: *Settings → Æther Loader → Import a vault → Import command*, the path to Cortex's import command. Blank (the default) hides the drop zone.
-
-This is how it will work:
+The drop zone on an empty tab needs one setting: *Settings → Æther Loader → Import a vault → Import command*, the full path to Cortex's `Import a vault.cmd`. The quick-start fills it in for you; blank hides the drop zone.
 
 1. **Plan.** Drag the old vault's folder onto an empty tab (desktop), or run `cortex import "<old vault>" --into "<this vault>"`. Nothing is copied yet. You get a plan note in `System/Imports`: one line per note, with where it would go and as what type.
 2. **Tick.** Read the plan and untick anything you'd rather leave behind. Daily notes are filed as daily notes; archive rows and pasted AI chats start unticked.

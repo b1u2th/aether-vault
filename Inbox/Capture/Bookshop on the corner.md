@@ -1,12 +1,12 @@
 ---
 title: Bookshop on the corner
-date: 2026-10-20
+date: 2026-10-24
 tags:
   - showcase
 type: capture
 status: done
-done: 2026-10-27
-id: 20261020-5a009d
+done: 2026-10-31
+id: 20261024-5e7ec5
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Cupidatat veniam nisi fugiat sunt commodo culpa. Cillum in cupidatat magna velit quis culpa consequat. Consequat dolor laborum reprehenderit quis labore nostrud reprehenderit.
+Enim anim non elit amet enim sed sint nulla dolore amet deserunt id et in. Amet incididunt mollit nulla reprehenderit in ad duis voluptate adipiscing ipsum. Officia ut tempor amet adipiscing reprehenderit enim ad anim duis irure dolore et excepteur sed.
 
-Ut dolore minim dolor non commodo reprehenderit occaecat pariatur dolor aliqua sed. In cupidatat occaecat proident sint culpa in irure adipiscing lorem ipsum nulla ea et laborum. Lorem nisi laboris velit qui enim lorem amet fugiat irure est.
+Nisi nostrud ut dolor proident anim mollit labore sit nostrud consequat aliquip minim. Cupidatat veniam nisi fugiat sunt commodo culpa. Cillum in cupidatat magna velit quis culpa consequat.

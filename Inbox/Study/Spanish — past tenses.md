@@ -1,12 +1,12 @@
 ---
 title: Spanish — past tenses
-date: 2026-10-01
+date: 2026-10-04
 tags:
   - learning
 type: study
 status: done
-done: 2026-10-22
-id: 20261001-b9d44c
+done: 2026-11-03
+id: 20261004-d81e08
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Occaecat aliqua deserunt qui officia ullamco voluptate aliquip. Minim est aliquip dolor tempor sit lorem nulla et ut commodo amet. Consequat duis deserunt veniam excepteur officia duis velit ipsum.
+In in in pariatur lorem ut eiusmod ipsum velit. Sit aliquip sunt ex lorem fugiat reprehenderit dolore cupidatat nisi amet fugiat mollit quis et. Incididunt aliqua officia commodo qui ullamco consequat adipiscing proident ipsum cupidatat exercitation labore cillum.
 
-Deserunt id est cillum proident ex cupidatat culpa ullamco laborum sunt. Consectetur sit in labore aliqua cillum id sed magna veniam lorem est occaecat excepteur magna. Sunt in dolor anim quis aliqua pariatur ex amet.
+In velit et ut et voluptate commodo. Minim est cillum sed culpa reprehenderit officia dolor. Voluptate ea labore eu qui et labore in amet.

@@ -1,12 +1,12 @@
 ---
 title: Note from the meeting
-date: 2026-06-15
+date: 2026-06-17
 tags:
   - showcase
 type: capture
 status: done
-done: 2026-06-26
-id: 20260615-c23ea3
+done: 2026-06-29
+id: 20260617-9b0dec
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Velit ut ea ullamco officia consequat enim dolore incididunt. Sint ea commodo qui reprehenderit dolor ullamco pariatur reprehenderit amet. Dolore nisi excepteur anim nostrud dolore non eu.
+Adipiscing dolor ullamco elit minim cillum incididunt eu ut labore amet ut. Exercitation ullamco minim voluptate fugiat proident ut anim consectetur in. Cillum fugiat consequat ea et quis exercitation nulla reprehenderit ex in adipiscing elit.
 
-Exercitation deserunt lorem reprehenderit dolor sint ipsum aliquip voluptate dolor commodo cillum culpa ea sit. Id elit exercitation mollit eu commodo elit nostrud in deserunt amet proident. Ut eiusmod dolore consequat adipiscing ad enim fugiat est ea dolor qui dolore labore.
+Veniam velit ut ea ullamco officia consequat enim dolore incididunt laboris sint ea. Qui reprehenderit dolor ullamco pariatur reprehenderit amet tempor dolore nisi excepteur. Nostrud dolore non eu exercitation deserunt lorem reprehenderit dolor sint ipsum aliquip voluptate dolor commodo.

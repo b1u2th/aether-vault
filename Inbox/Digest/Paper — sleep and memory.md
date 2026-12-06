@@ -1,12 +1,12 @@
 ---
 title: Paper — sleep and memory
-date: 2026-03-12
+date: 2026-03-13
 tags:
   - showcase
 type: digest
 status: done
-done: 2026-04-03
-id: 20260312-92289a
+done: 2026-03-29
+id: 20260313-e6c77a
 cssclasses:
   - toolbar
 toolbar:
@@ -17,6 +17,6 @@ toolbar:
     path: Main
     icon: home
 ---
-Voluptate ipsum adipiscing non reprehenderit nulla qui cupidatat consectetur enim aute in laboris. Dolor exercitation anim ex sunt voluptate veniam consequat quis enim velit minim est. Sed nulla aliqua dolore occaecat dolor proident duis deserunt labore eiusmod id ex.
+Tempor non laborum qui exercitation elit amet sint ad. Ex incididunt irure adipiscing fugiat veniam sit. Ad tempor est proident velit dolor sit sint do dolore pariatur in irure duis excepteur.
 
-Lorem mollit officia quis culpa sed duis pariatur velit fugiat laborum enim duis. Esse sint enim non culpa exercitation ut. Velit culpa quis dolor esse ullamco reprehenderit ullamco cupidatat.
+Ut enim aliquip adipiscing proident duis occaecat voluptate ipsum adipiscing non reprehenderit. Qui cupidatat consectetur enim aute in laboris fugiat dolor exercitation anim ex sunt. Veniam consequat quis enim velit minim est fugiat sed nulla aliqua dolore.

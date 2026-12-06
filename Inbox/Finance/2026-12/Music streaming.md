@@ -1,6 +1,6 @@
 ---
 title: Music streaming
-date: 2026-12-01
+date: 2026-12-05
 tags:
   - showcase
 type: finance
@@ -11,7 +11,7 @@ amount: 10.99
 recurring: monthly
 category: fun
 due: 2026-12-12
-id: 20261201-0436f6
+id: 20261205-0436f6
 cssclasses:
   - toolbar
 toolbar:

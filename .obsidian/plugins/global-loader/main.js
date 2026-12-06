@@ -69,6 +69,10 @@ const CONFIG = {
 //   showWeather mock weather chip (OpenWeather still pending) — v2 only.
 //   show*Panel / showChipRow  per-section visibility for the v2 dashboard.
 const DEFAULT_SETTINGS = {
+  updateCheck:      true,     // daily check for a newer Æther release (only in a vault with a version)
+  updateRepo:       "b1u2th/aether-vault",
+  updateLastCheck:  0,
+  updateSkip:       "",
   splashMode:       "auto",   // "auto" | "day" | "night"
   userName:         "",       // "" → OS username fallback
   showWeather:      true,
@@ -264,8 +268,8 @@ const DEFAULT_SETTINGS = {
   weatherEffects:    true,         // draw the weather on the sky (fog, cloud, rain, snow, lightning, wind)
   topoMap:           true,         // a wireframe contour map of home under the sky (baked by aether-lens-bake/topo_bake.py)
   topoScale:         "wide",       // "wide" = the whole ~14 km grid on screen | "medium" | "close" = its middle fills the screen
-  topoIdleZoom:      true,         // idle, the map pulls back through region and continent to a wireframe globe
-  topoIdleDir:       "out",        // "out" = home while active, globe while idle | "in" = globe while active, home while idle
+  topoIdleZoom:      false,        // idle, the map pulls back through region and continent to a wireframe globe (off: b1u 2026-12-05, the globe is the focal point)
+  topoIdleDir:       "in",         // "out" = home while active, globe while idle | "in" = globe while active, home while idle (b1u 2026-12-05)
   topoRelief:        true,         // phone tilted: the terrain stands up in perspective (heights exaggerated)
   topoRoads:         true,         // OpenStreetMap roads on the map
   topoPlaces:        true,         // town and city names on the map and the globe
@@ -273,7 +277,7 @@ const DEFAULT_SETTINGS = {
   topoEgress:        "off",        // G-131: "off" | "map" (the map shows the VPN exit, CRT) | "all" (weather and time of day too)
   topoMobileZoom:    false,        // phones: the globe only, unless this is on (terrain, roads, buildings; heavy)
   mapFetch:          "ask",        // map data from the internet (terrain, roads, buildings): "ask" | true | false
-  topoTraffic:       false,        // G-135: connections drawn as arcs on the globe (desktop; read locally, never sent)
+  topoTraffic:       true,         // G-135 (on by default: b1u 2026-12-05): connections drawn as arcs on the globe (desktop; read locally, never sent)
   trafficGeoDb:      "",           // G-135: an offline GeoIP .mmdb (DB-IP lite / GeoLite2); blank = look in the usual places
   demoTraffic:       false,        // G-135: demo mode draws a synthetic spread of traffic arcs
   trafficRoutes:     true,         // G-135: trace the busiest few destinations hop by hop (tracert; cached 6 h)
@@ -598,8 +602,15 @@ async function aeVpnDetect() {
 }
 // Asked once, the first time Main finds a VPN: real location (the default; nothing extra leaves the device) or the
 // VPN exit. "Not now" leaves it unasked; the choice is always in Settings → Show VPN exit.
-async function aeVpnAsk(app) {
+// A new user's first screen was two dialogs (VPN, then map data) before Main (2026-12-05): while the tutorial hasn't
+// reached its Globe step, both wait, and that step asks them in context.
+function aeTutHolding(S) {
+  const t = S && S.tutorial;
+  return !!(t && !t.dismissed && !t.done?.globe && !t.skipped?.globe);
+}
+async function aeVpnAsk(app, force = false) {
   const S = AETHER_RT.settings;
+  if (!force && aeTutHolding(S)) return;
   if (!S || S.topoEgressAsked || S.topoEgress !== "off" || aeDemo() || AETHER_RT.vpnAsking) return;
   const vpn = await aeVpnDetect();
   if (!vpn) return;
@@ -1525,6 +1536,503 @@ function aeDefaultToolbarFm(app, fm) {
   return { ...(fm || {}), toolbar };
 }
 
+// ── Updates (G-079, b1u 2026-12-03: a downloaded vault must not be stuck on its first version) ──
+// The vault's version lives in .obsidian/aether-build.json ("version"). Once a day the Loader asks GitHub for the
+// repository's latest release; a newer tag is offered in a notice and in Settings. Updating downloads that
+// release's assets and replaces only shipped machinery, each file backed up first:
+//   plugin__<id>__<file>   -> .obsidian/plugins/<id>/<file>   (ids and files in the allow-lists below)
+//   snippet__<name>.css    -> .obsidian/snippets/<name>.css   (only snippets the vault already has)
+// Never notes, templates, settings (data.json) or anything else. A vault with no version (a personal vault such as
+// Staging) is never checked. The only request is to api.github.com and the release's download URLs.
+const AE_UPD_PLUGINS = ["global-loader", "aether-graph-3d"];
+const AE_UPD_FILES = ["main.js", "manifest.json", "styles.css"];
+const AE_UPD_DAY = 24 * 3600 * 1000;
+
+async function aeBuildInfo(app) {
+  try { return JSON.parse(await app.vault.adapter.read(`${app.vault.configDir}/aether-build.json`)); } catch (e) { return null; }
+}
+function aeVerCmp(a, b) {
+  const p = (v) => String(v || "0").replace(/^v/i, "").split(/[.-]/).map((x) => parseInt(x, 10) || 0);
+  const x = p(a), y = p(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0 ? 1 : -1; }
+  return 0;
+}
+
+// Returns { state: "none" | "current" | "available" | "error", have, rel, error }.
+async function aeUpdateCheck(plugin, manual = false) {
+  const S = plugin.settings, app = plugin.app;
+  const build = await aeBuildInfo(app);
+  if (!build || !build.version) return { state: "none" };
+  if (!manual && (!S.updateCheck || Date.now() - (S.updateLastCheck || 0) < AE_UPD_DAY)) return { state: "skipped", have: build.version };
+  const repo = String(S.updateRepo || "").trim();
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return { state: "error", have: build.version, error: "no repository set" };
+  S.updateLastCheck = Date.now();
+  await plugin.saveSettings("none");
+  try {
+    const r = await require("obsidian").requestUrl({ url: `https://api.github.com/repos/${repo}/releases/latest`, headers: { Accept: "application/vnd.github+json" }, throw: false });
+    if (r.status === 404) return { state: "current", have: build.version };   // no release yet (or the repository is private)
+    if (r.status !== 200) return { state: "error", have: build.version, error: "GitHub answered " + r.status };
+    const rel = r.json;
+    if (aeVerCmp(rel.tag_name, build.version) <= 0) return { state: "current", have: build.version, rel };
+    plugin._updateRel = rel;
+    if (!manual && S.updateSkip !== rel.tag_name) {
+      const n = new Notice("", 0);
+      n.noticeEl.empty();
+      n.noticeEl.createDiv({ text: aeT("upd.notice", { v: rel.tag_name }) });
+      const row = n.noticeEl.createDiv({ cls: "ae-upd-row" });
+      row.createEl("button", { cls: "mod-cta", text: aeT("upd.now") }).addEventListener("click", (e) => { e.stopPropagation(); n.hide(); aeUpdateApply(plugin, rel); });
+      row.createEl("button", { text: aeT("upd.notes") }).addEventListener("click", (e) => { e.stopPropagation(); window.open(rel.html_url); });
+      row.createEl("button", { text: aeT("upd.later") }).addEventListener("click", (e) => { e.stopPropagation(); n.hide(); });
+    }
+    return { state: "available", have: build.version, rel };
+  } catch (e) {
+    return { state: "error", have: build.version, error: e?.message || String(e) };
+  }
+}
+
+async function aeUpdateApply(plugin, rel) {
+  const app = plugin.app, ad = app.vault.adapter, cfg = app.vault.configDir;
+  const build = await aeBuildInfo(app);
+  if (!build) return;
+  const jobs = [];
+  for (const a of rel.assets || []) {
+    let m = /^plugin__([\w-]+)__([\w.-]+)$/.exec(a.name);
+    if (m && AE_UPD_PLUGINS.includes(m[1]) && AE_UPD_FILES.includes(m[2])) { jobs.push([a, `${cfg}/plugins/${m[1]}/${m[2]}`]); continue; }
+    m = /^snippet__([\w .-]+\.css)$/.exec(a.name);
+    if (m && await ad.exists(`${cfg}/snippets/${m[1]}`)) jobs.push([a, `${cfg}/snippets/${m[1]}`]);
+  }
+  if (!jobs.length) { new Notice(aeT("upd.nothing", { v: rel.tag_name })); return; }
+  const note = new Notice(aeT("upd.busy", { v: rel.tag_name }), 0);
+  try {
+    // Download everything first: a failed download leaves the vault as it was.
+    const got = [];
+    for (const [a, path] of jobs) {
+      const r = await require("obsidian").requestUrl({ url: a.browser_download_url, throw: false });
+      if (r.status !== 200) throw new Error(`${a.name}: ${r.status}`);
+      got.push([path, r.arrayBuffer]);
+    }
+    const tag = String(build.version).replace(/[^\w.-]/g, "");
+    for (const [path, buf] of got) {
+      if (await ad.exists(path)) await ad.writeBinary(`${path}.bak-${tag}`, await ad.readBinary(path));
+      await ad.writeBinary(path, buf);
+    }
+    build.version = String(rel.tag_name).replace(/^v/i, "");
+    build.updated = new Date().toISOString().slice(0, 10);
+    await ad.write(`${cfg}/aether-build.json`, JSON.stringify(build, null, 2) + "\n");
+    note.hide();
+    const done = new Notice("", 0);
+    done.noticeEl.createDiv({ text: aeT("upd.done", { v: rel.tag_name, n: got.length }) });
+    done.noticeEl.createEl("button", { cls: "mod-cta", text: aeT("upd.reload") }).addEventListener("click", () => app.commands.executeCommandById("app:reload"));
+  } catch (e) {
+    note.hide();
+    console.error("[ÆL] update failed:", e);
+    new Notice(aeT("upd.failed", { error: e?.message || String(e) }), 10000);
+  }
+}
+
+// ── Interactive tutorial (G-079) ──
+// Each step demos an essential on the real vault, then hands over: a pulsing prompt that never times out or fails.
+// Esc skips. Demo notes carry `tutorial: true` and can be removed at the end. Reduced motion drops the typing and flight.
+const AE_TUT_CSS = `
+.ae-tut-ring{position:fixed;z-index:9990;pointer-events:none;border-radius:12px;box-shadow:0 0 0 2px var(--interactive-accent),0 0 0 9999px rgba(0,0,0,.55);transition:all .25s ease}
+.ae-tut-ring.is-turn{animation:ae-tut-pulse 1.4s ease-in-out infinite}
+@keyframes ae-tut-pulse{0%,100%{box-shadow:0 0 0 2px var(--interactive-accent),0 0 0 9999px rgba(0,0,0,.55)}50%{box-shadow:0 0 0 6px var(--interactive-accent),0 0 0 9999px rgba(0,0,0,.55)}}
+.ae-tut-card{position:fixed;z-index:9991;max-width:min(360px,calc(100vw - 32px));padding:12px 14px;border-radius:10px;background:var(--background-primary);color:var(--text-normal);border:1px solid var(--background-modifier-border);box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:var(--font-ui-medium);line-height:1.45}
+.ae-tut-card h4{margin:0 0 4px;font-size:var(--font-ui-small);text-transform:uppercase;letter-spacing:.06em;color:var(--interactive-accent)}
+.ae-tut-card .ae-tut-row{display:flex;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap}
+.ae-tut-card .ae-tut-skip{color:var(--text-faint);font-size:var(--font-ui-smaller);margin-top:6px}
+.ae-tut-key{display:inline-block;min-width:44px;margin-left:6px;padding:1px 8px;border-radius:6px;border:1px solid var(--interactive-accent);border-bottom-width:3px;font-family:var(--font-monospace);font-size:.9em;text-align:center}
+.ae-tut-card.is-turn .ae-tut-key{animation:ae-tut-key 1s ease-in-out infinite}
+@keyframes ae-tut-key{50%{transform:translateY(2px);border-bottom-width:1px}}
+.ae-tut-fly{position:fixed;z-index:9992;pointer-events:none;padding:2px 10px;border-radius:999px;background:var(--interactive-accent);color:var(--text-on-accent);font-size:var(--font-ui-small);transition:transform .7s cubic-bezier(.5,0,.3,1),opacity .7s}
+.ae-tut-glow{animation:ae-tut-glow 1.6s ease-out 1}
+@keyframes ae-tut-glow{0%{text-shadow:0 0 0 transparent}30%{text-shadow:0 0 12px var(--interactive-accent)}100%{text-shadow:0 0 0 transparent}}
+.ae-main .ae-tut-pill{align-self:center;margin:0 0 8px;padding:3px 12px;border-radius:999px;border:1px solid var(--interactive-accent);background:transparent;color:var(--text-normal);font-size:var(--font-ui-small);cursor:pointer;box-shadow:none}
+`;
+
+function aeTutFindMain() {
+  return [...document.querySelectorAll(".ae-main")].find((r) => r.__aeCap && r.isConnected && r.offsetParent);
+}
+async function aeTutMain(app) {
+  let root = aeTutFindMain();
+  if (root) return root;
+  const open = app.workspace.getLeavesOfType("markdown").find((l) => l.view?.file?.path === "Main.md");
+  try {
+    if (open) { app.workspace.setActiveLeaf(open, { focus: true }); await app.workspace.revealLeaf?.(open); }
+    else await app.workspace.openLinkText("Main", "", false);
+  } catch (e) { /* no Main: the tutorial stops */ }
+  for (let i = 0; i < 40; i++) { root = aeTutFindMain(); if (root) return root; await new Promise((r) => setTimeout(r, 150)); }
+  return null;
+}
+// Resolves with the first opened file that passes test (or null when the step ends first).
+function aeTutOpened(app, ctx, test) {
+  return new Promise((res) => {
+    const ref = app.workspace.on("file-open", (f) => { if (f && test(f)) res(f); });
+    ctx.onEnd(() => { app.workspace.offref(ref); res(null); });
+  });
+}
+
+const AE_TUT_STEPS = ["capture", "money", "globe", "today", "calendar", "types", "privacy", "graph", "graph3d", "newtab", "settings"];
+
+// The steps run in order from the first one not done or skipped. A step that takes you off Main (Today, a type's
+// page, the graph) shows its "done" card there, then the tutorial reopens Main for the next one.
+async function aeTutorialRun(plugin) {
+  if (AETHER_RT.tutOn) return;
+  AETHER_RT.tutOn = true;
+  const app = plugin.app, S = plugin.settings, still = aeReduceMotion();
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  if (!document.getElementById("ae-tut-css")) document.head.createEl("style", { attr: { id: "ae-tut-css" }, text: AE_TUT_CSS });
+  S.tutorial = S.tutorial || {};
+  S.tutorial.done = S.tutorial.done || {}; S.tutorial.skipped = S.tutorial.skipped || {};
+  document.querySelectorAll(".ae-tut-pill").forEach((p) => p.remove());
+  const ring = document.body.createDiv({ cls: "ae-tut-ring" });
+  const card = document.body.createDiv({ cls: "ae-tut-card" });
+  aeLangAttrs(card);
+  let target = null, alive = true, raf = 0, skip = null, stop = false, ends = [];
+
+  const place = () => {
+    if (!alive) return;
+    const t = typeof target === "function" ? target() : target;
+    if (t && t.isConnected && t.offsetParent) {
+      const r = t.getBoundingClientRect(), pad = 6;
+      ring.style.display = "";
+      Object.assign(ring.style, { left: r.left - pad + "px", top: r.top - pad + "px", width: r.width + pad * 2 + "px", height: r.height + pad * 2 + "px" });
+      const ch = card.offsetHeight || 140, below = r.bottom + 14;
+      card.style.top = (below + ch < innerHeight ? below : Math.max(8, r.top - ch - 14)) + "px";
+      card.style.left = Math.max(16, Math.min(r.left, innerWidth - card.offsetWidth - 16)) + "px";
+    } else {
+      ring.style.display = "none";
+      card.style.top = Math.max(16, innerHeight - (card.offsetHeight || 140) - 72) + "px";
+      card.style.left = Math.max(16, (innerWidth - (card.offsetWidth || 360)) / 2) + "px";
+    }
+    raf = requestAnimationFrame(place);
+  };
+  const onKey = (e) => {
+    if (e.key !== "Escape" || !skip || document.querySelector(".modal-container")) return;
+    e.preventDefault(); skip();
+  };
+  document.addEventListener("keydown", onKey, true);
+  place();
+
+  const show = (n, title, body, turn) => {
+    card.empty(); card.toggleClass("is-turn", !!turn); ring.toggleClass("is-turn", !!turn);
+    if (!still) { card.style.transition = "none"; card.style.opacity = "0"; requestAnimationFrame(() => { card.style.transition = "opacity .22s ease"; card.style.opacity = "1"; }); }
+    card.createEl("h4", { text: n ? `${title} · ${n}/${AE_TUT_STEPS.length}` : title });
+    body(card);
+    const foot = card.createDiv({ cls: "ae-tut-skip" });
+    foot.createSpan({ text: aeT("tut.skip") + " · " });
+    const s = foot.createEl("a", { text: aeT("tut.stop"), attr: { href: "#" } });
+    s.addEventListener("click", (e) => { e.preventDefault(); stop = true; skip?.(); });
+  };
+  const hold = () => new Promise((res) => {
+    const words = (card.innerText || "").length;
+    const t = setTimeout(res, Math.max(1800, Math.min(4500, words * 45)));
+    const r = card.createDiv({ cls: "ae-tut-row" });
+    r.createEl("button", { text: aeT("tut.next") }).addEventListener("click", () => { clearTimeout(t); res(); });
+    ends.push(() => { clearTimeout(t); res(); });
+  });
+  const key = (c, text, k) => { const d = c.createDiv({ text }); d.createSpan({ cls: "ae-tut-key", text: k }); return d; };
+  const ctx = (root, n) => ({
+    root, n, app, still, sleep, show: (t, b, turn) => show(n, t, b, turn), key,
+    target: (t) => { target = t; const el = typeof t === "function" ? t() : t; el?.scrollIntoView?.({ block: "center", behavior: still ? "auto" : "smooth" }); },
+    onEnd: (fn) => ends.push(fn),
+    live: () => alive && !stop,
+  });
+
+  const next = (c, d) => new Promise((res) => {
+    const r = d.createDiv({ cls: "ae-tut-row" });
+    r.createEl("button", { cls: "mod-cta", text: aeT("tut.next") }).addEventListener("click", res);
+    c.onEnd(res);
+  });
+  const waitLeaf = (c, type) => new Promise((res) => {
+    const ref = app.workspace.on("active-leaf-change", (leaf) => { if (leaf?.view?.getViewType?.() === type) res(true); });
+    c.onEnd(() => { app.workspace.offref(ref); res(false); });
+  });
+  const tileBy = (c, label) => () => [...c.root.querySelectorAll(".ae-main-tile")].find((b) => b.querySelector(".ae-main-tile-top b")?.textContent.trim() === label);
+  const steps = {
+    // 2. Money: the same box logs spending and income from a signed amount.
+    async money(c) {
+      const C = c.root.__aeCap;
+      c.target(C.cap);
+      c.onEnd(() => { C.cap.__aeOnFiled = null; C.hintRun(); });
+      c.show(aeT("tut.money.title"), (d) => d.createDiv({ text: aeT("tut.money.watch") }));
+      C.hintStop(); C.input.placeholder = ""; C.input.value = "";
+      await sleep(still ? 300 : 900);
+      const line = aeT("tut.money.demo");
+      if (still) C.input.value = line; else for (const ch of line) { if (!c.live()) return; C.input.value += ch; await sleep(80); }
+      await sleep(500);
+      if (!c.live()) return;
+      const filed = new Promise((res) => { C.cap.__aeOnFiled = (f) => res(f); });
+      C.cap.__aeTutDemo = true;
+      C.cap.requestSubmit();
+      await filed;
+      C.capNote.addClass("ae-tut-glow"); setTimeout(() => C.capNote.removeClass("ae-tut-glow"), 1700);
+      await sleep(still ? 400 : 1400);
+      if (!c.live()) return;
+      let nextBtn = null;
+      c.show(aeT("tut.money.title"), (d) => { d.createDiv({ text: aeT("tut.money.turn") }); nextBtn = d.createDiv({ cls: "ae-tut-row" }).createEl("button", { cls: "mod-cta", text: aeT("tut.next") }); }, true);
+      C.input.focus();
+      await new Promise((res) => {
+        C.cap.__aeOnFiled = (_f, demo) => { if (!demo) res(); };
+        nextBtn.addEventListener("click", res);
+        c.onEnd(res);
+      });
+      return c.live() ? true : undefined;
+    },
+    // 3. The globe: Main's sky, map and weather (look only).
+    async globe(c) {
+      c.target(() => c.root.querySelector(".ae-main-hero") || c.root.querySelector(".ae-topo"));
+      let go;
+      c.show(aeT("tut.globe.title"), (d) => { d.createDiv({ text: aeT("tut.globe.watch") }); go = next(c, d); });
+      await go;
+      if (!c.live()) return;
+      // The two questions held back on first open, asked here where they make sense.
+      S.tutorial.done.globe = true;
+      try {
+        if (S.mapFetch === "ask") await aeMapConsent(app, true);
+        await aeVpnAsk(app, true);
+      } catch (e) { console.warn("[ÆL] tutorial: map questions:", e); }
+      AETHER_RT.refreshMain?.(true);
+      return c.live() ? true : undefined;
+    },
+    // 5. Calendar: open it from its tile.
+    async calendar(c) {
+      c.target(tileBy(c, aeT("main.tile.calendar")));
+      await sleep(still ? 0 : 450);
+      c.show(aeT("tut.cal.title"), (d) => d.createDiv({ text: aeT("tut.cal.watch") }), true);
+      const f = await aeTutOpened(app, c, (x) => x.path === "Calendar.md");
+      if (!f || !c.live()) return;
+      c.target(null);
+      c.show(aeT("tut.cal.title"), (d) => d.createDiv({ text: aeT("tut.cal.done") }));
+      await hold();
+      return true;
+    },
+    // 9. The 3D graph (desktop only; skipped on the phone).
+    async graph3d(c) {
+      if (require("obsidian").Platform.isMobile || !app.plugins.enabledPlugins.has("aether-graph-3d")) return true;
+      c.target(null);
+      c.show(aeT("tut.g3d.title"), (d) => {
+        d.createDiv({ text: aeT("tut.g3d.watch") });
+        const r = d.createDiv({ cls: "ae-tut-row" });
+        r.createEl("button", { text: aeT("tut.g3d.open") }).addEventListener("click", () => app.commands.executeCommandById("aether-graph-3d:open"));
+      }, true);
+      if (!(await waitLeaf(c, "aether-graph-3d")) || !c.live()) return;
+      c.show(aeT("tut.g3d.title"), (d) => d.createDiv({ text: aeT("tut.g3d.done") }));
+      await hold();
+      return true;
+    },
+    // 10. A new tab shows the lens.
+    async newtab(c) {
+      c.target(() => document.querySelector(".workspace-tab-header-new-tab") || document.querySelector(".mod-root .workspace-tab-header-container"));
+      c.show(aeT("tut.tab.title"), (d) => {
+        key(d, aeT("tut.tab.watch"), require("obsidian").Platform.isMacOS ? "⌘ T" : "Ctrl T");
+        const r = d.createDiv({ cls: "ae-tut-row" });
+        r.createEl("button", { text: aeT("tut.tab.open") }).addEventListener("click", () => app.workspace.getLeaf("tab"));
+      }, true);
+      if (!(await waitLeaf(c, "empty")) || !c.live()) return;
+      c.target(null);
+      c.show(aeT("tut.tab.title"), (d) => d.createDiv({ text: aeT("tut.tab.done") }));
+      await hold();
+      return true;
+    },
+    // 11. Settings: where the look, region, accessibility and graph live.
+    async settings(c) {
+      const st = app.setting;
+      const own = (k) => Object.prototype.hasOwnProperty.call(st, k);
+      const had = { onOpen: own("onOpen") && st.onOpen, onClose: own("onClose") && st.onClose };
+      const base = { onOpen: st.onOpen, onClose: st.onClose };
+      let opened, closed;
+      const pOpen = new Promise((r) => { opened = r; }), pClose = new Promise((r) => { closed = r; });
+      st.onOpen = function (...a) { try { return base.onOpen?.apply(this, a); } finally { opened(); } };
+      st.onClose = function (...a) { try { return base.onClose?.apply(this, a); } finally { closed(); } };
+      c.onEnd(() => {
+        for (const k of ["onOpen", "onClose"]) { if (had[k]) st[k] = had[k]; else delete st[k]; }
+        opened(); closed();
+      });
+      c.target(() => document.querySelector(".side-dock-ribbon .side-dock-settings") || document.querySelector(".workspace-drawer-vault-actions .clickable-icon:last-child"));
+      c.show(aeT("tut.set.title"), (d) => {
+        d.createDiv({ text: aeT("tut.set.watch") });
+        const r = d.createDiv({ cls: "ae-tut-row" });
+        r.createEl("button", { text: aeT("tut.set.open") }).addEventListener("click", () => { st.open(); st.openTabById("global-loader"); });
+      }, true);
+      await pOpen;
+      if (!c.live()) return;
+      c.target(null);
+      c.show(aeT("tut.set.title"), (d) => d.createDiv({ text: aeT("tut.set.done") }));
+      await pClose;
+      return c.live() ? true : undefined;
+    },
+    // 1. Capture: the Loader types a thought and files it, then you file your own.
+    async capture(c) {
+      const C = c.root.__aeCap;
+      c.target(C.cap);
+      c.onEnd(() => { C.cap.__aeOnFiled = null; C.hintRun(); });
+      c.show(aeT("tut.cap.title"), (d) => d.createDiv({ text: aeT("tut.cap.watch") }));
+      C.hintStop(); C.input.placeholder = ""; C.input.value = "";
+      await sleep(still ? 300 : 900);
+      const line = aeT("tut.cap.demo");
+      if (still) C.input.value = line;
+      else for (const ch of line) { if (!c.live()) return; C.input.value += ch; await sleep(70); }
+      await sleep(500);
+      if (!c.live()) return;
+      const filed = new Promise((res) => { C.cap.__aeOnFiled = (f) => res(f); });
+      C.cap.__aeTutDemo = true;
+      const from = C.input.getBoundingClientRect();
+      C.cap.requestSubmit();
+      const f = await filed;
+      await sleep(30);
+      const to = C.capNote.getBoundingClientRect();
+      if (!still && f) {
+        const fly = document.body.createDiv({ cls: "ae-tut-fly", text: f.basename });
+        Object.assign(fly.style, { left: from.left + 12 + "px", top: from.top + 6 + "px" });
+        await sleep(20);
+        fly.style.transform = `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(.85)`; fly.style.opacity = "0.2";
+        await sleep(720); fly.remove();
+      }
+      C.capNote.addClass("ae-tut-glow"); setTimeout(() => C.capNote.removeClass("ae-tut-glow"), 1700);
+      await sleep(still ? 400 : 1100);
+      if (!c.live()) return;
+      c.show(aeT("tut.cap.title"), (d) => key(d, aeT("tut.cap.turn"), "Enter"), true);
+      C.input.focus();
+      await new Promise((res) => { C.cap.__aeOnFiled = (_f, demo, kind) => { if (!demo && kind !== "money") res(); }; c.onEnd(res); });
+      if (!c.live()) return;
+      c.show(aeT("tut.cap.title"), (d) => d.createDiv({ text: aeT("tut.cap.done") }));
+      await hold();
+      return true;
+    },
+    // 2. Today: the tile glows; you open today's note.
+    async today(c) {
+      const tileEl = () => [...c.root.querySelectorAll(".ae-main-tile")].find((b) => b.querySelector(".ae-main-tile-top b")?.textContent.trim() === aeT("main.tile.today"));
+      c.target(tileEl);
+      await sleep(still ? 0 : 450);
+      c.show(aeT("tut.today.title"), (d) => d.createDiv({ text: aeT("tut.today.watch") }), true);
+      const today = dailyPath(new Date());
+      const f = await aeTutOpened(app, c, (x) => (today ? x.path === today + ".md" || x.path === today : x.path.startsWith(CONFIG.DAILY_NOTE_ROOT + "/")));
+      if (!f || !c.live()) return;
+      c.target(null);
+      c.show(aeT("tut.today.title"), (d) => d.createDiv({ text: aeT("tut.today.done") }));
+      await hold();
+      return true;
+    },
+    // 3. Types: each type's chip lights in turn; you open one type's page.
+    async types(c) {
+      const row = () => c.root.querySelector(".ae-main-chips");
+      c.target(row);
+      c.show(aeT("tut.types.title"), (d) => d.createDiv({ text: aeT("tut.types.watch") }));
+      if (!still) for (const chip of row()?.querySelectorAll(".ae-main-chip") || []) { if (!c.live()) return; chip.addClass("ae-tut-glow"); await sleep(260); chip.removeClass("ae-tut-glow"); }
+      if (!c.live()) return;
+      c.show(aeT("tut.types.title"), (d) => d.createDiv({ text: aeT("tut.types.turn") }), true);
+      const f = await aeTutOpened(app, c, (x) => /\/LandingPages\//.test(x.path) || / Landing\.md$/.test(x.path));
+      if (!f || !c.live()) return;
+      c.target(null);
+      c.show(aeT("tut.types.title"), (d) => d.createDiv({ text: aeT("tut.types.done") }));
+      await hold();
+      return true;
+    },
+    // 7. Privacy: on the real control (b1u 2026-12-05: "the tutorial should indicate the actual button").
+    async privacy(c) {
+      c.target(null);
+      let f = null;
+      try {
+        const path = await createNoteFromTemplate(app, "capture", aeT("tut.priv.note"));
+        f = path && app.vault.getAbstractFileByPath(path);
+        if (f) await app.fileManager.processFrontMatter(f, (fm) => { fm.tutorial = true; fm.access = "local"; });
+      } catch (e) { console.warn("[ÆL] tutorial: privacy note failed:", e); }
+      if (!f) return true;
+      const level = () => String(app.metadataCache.getFileCache(f)?.frontmatter?.access || "local");
+      try { await app.workspace.getLeaf(false).openFile(f, { state: { mode: "preview" } }); } catch (e) { /* stays on Main */ }
+      await sleep(600);
+      const field = () => {
+        const v = app.workspace.getActiveViewOfType(require("obsidian").MarkdownView);
+        return v?.file === f ? v.containerEl.querySelector('.metadata-property[data-property-key="access"]') : null;
+      };
+      const real = !!field();
+      c.target(real ? field : null);
+      c.show(aeT("tut.priv.title"), (d) => d.createDiv({ text: aeT("tut.priv.watch") }));
+      await sleep(still ? 600 : 1800);
+      if (!c.live()) return;
+      await app.fileManager.processFrontMatter(f, (fm) => { fm.access = "cloud"; });
+      await sleep(200);
+      let pill = null;
+      c.show(aeT("tut.priv.title"), (d) => {
+        d.createDiv({ text: aeT(real ? "tut.priv.turnReal" : "tut.priv.turn") });
+        if (!real) { const r = d.createDiv({ cls: "ae-tut-row" }); pill = r.createEl("button", { text: "☁ cloud → 🔒 local" }); }
+      }, true);
+      await new Promise((res) => {
+        const ref = app.metadataCache.on("changed", (x) => { if (x === f && level() !== "cloud") res(); });
+        pill?.addEventListener("click", () => app.fileManager.processFrontMatter(f, (fm) => { fm.access = "local"; }));
+        c.onEnd(() => { app.metadataCache.offref(ref); res(); });
+      });
+      if (!c.live()) return;
+      c.show(aeT("tut.priv.title"), (d) => d.createDiv({ text: aeT("tut.priv.done") }));
+      await hold();
+      return true;
+    },
+    // 5. Graph: open it; the note you're on pulses and recent notes glow.
+    async graph(c) {
+      const btn = () => document.querySelector('.side-dock-ribbon-action[aria-label="Open graph view"]');
+      c.target(btn);
+      c.show(aeT("tut.graph.title"), (d) => {
+        d.createDiv({ text: aeT("tut.graph.watch") });
+        const r = d.createDiv({ cls: "ae-tut-row" });
+        r.createEl("button", { text: aeT("tut.graph.open") }).addEventListener("click", () => app.commands.executeCommandById("graph:open"));
+      }, true);
+      await new Promise((res) => {
+        const ref = app.workspace.on("active-leaf-change", (leaf) => { if (leaf?.view?.getViewType?.() === "graph") res(); });
+        c.onEnd(() => { app.workspace.offref(ref); res(); });
+      });
+      if (!c.live()) return;
+      c.target(null);
+      c.show(aeT("tut.graph.title"), (d) => d.createDiv({ text: aeT("tut.graph.done") }));
+      await hold();
+      return true;
+    },
+  };
+
+  for (let i = 0; i < AE_TUT_STEPS.length && !stop; i++) {
+    const id = AE_TUT_STEPS[i];
+    if (S.tutorial.done[id] || S.tutorial.skipped[id]) continue;
+    const root = await aeTutMain(app);
+    if (!root || !alive) break;
+    ends = [];
+    let skipped = false;
+    const ok = await Promise.race([
+      steps[id](ctx(root, i + 1)).catch((e) => { console.error("[ÆL] tutorial step failed:", id, e); return false; }),
+      new Promise((res) => { skip = () => { skipped = true; res(false); }; }),
+    ]);
+    skip = null;
+    for (const fn of ends) { try { fn(); } catch (e) { /* step already gone */ } }
+    target = null;
+    if (stop) break;
+    if (ok) S.tutorial.done[id] = true; else if (skipped) S.tutorial.skipped[id] = true; else break;
+    await plugin.saveSettings("none");
+  }
+
+  // The end: offer to remove the demo notes.
+  const demos = () => app.vault.getMarkdownFiles().filter((f) => app.metadataCache.getFileCache(f)?.frontmatter?.tutorial === true);
+  if (stop) S.tutorial.dismissed = true;
+  await plugin.saveSettings("none");
+  if (!stop) await aeTutMain(app);
+  await new Promise((res) => {
+    target = null;
+    card.empty(); card.removeClass("is-turn"); ring.style.display = "none";
+    card.createEl("h4", { text: aeT("tut.end.title") });
+    card.createDiv({ text: aeT(stop ? "tut.end.stopped" : "tut.end.body") });
+    const row = card.createDiv({ cls: "ae-tut-row" });
+    const list = demos();
+    if (list.length) {
+      const rm = row.createEl("button", { text: aeT("tut.end.remove", { n: list.length }) });
+      rm.addEventListener("click", async () => { for (const f of demos()) { try { await app.fileManager.trashFile(f); } catch (e) { console.warn("[ÆL] tutorial: remove failed:", e); } } rm.remove(); });
+    }
+    row.createEl("button", { cls: "mod-cta", text: aeT("tut.finish") }).addEventListener("click", res);
+    skip = res;
+  });
+  alive = false; cancelAnimationFrame(raf);
+  document.removeEventListener("keydown", onKey, true);
+  ring.remove(); card.remove();
+  AETHER_RT.tutOn = false;
+}
+
 // ── Accessibility (G-097) ──
 // Reduced motion: the Loader setting wins; "system" follows the OS (prefers-reduced-motion).
 function aeReduceMotion() {
@@ -2324,6 +2832,68 @@ const AE_STRINGS_EN = {
     "an idea worth keeping #idea", "+20 refund #returns", "call the clinic about results", "-12 lunch #eating-out"],
   "main.capture.in": "{arrow} {amount} in: ", "main.capture.out": "{arrow} {amount} out: ",
   "main.capture.filed": "Captured to the Inbox: ",
+  "tut.pill": "Getting started · {done}/{total}",
+  "tut.skip": "Esc to skip",
+  "tut.cap.title": "Capture",
+  "tut.cap.watch": "Anything you type here is filed in your Inbox. Watch:",
+  "tut.cap.demo": "call the dentist",
+  "tut.cap.turn": "Your turn: type anything, then press",
+  "tut.cap.done": "Filed. Captures wait in Inbox/Capture until you sort them.",
+  "tut.finish": "Done",
+  "tut.stop": "Stop tutorial",
+  "tut.next": "Next",
+  "tut.money.title": "Money",
+  "tut.money.watch": "The same box keeps your money: a signed amount is filed as spending or income. Watch:",
+  "tut.money.demo": "-4.50 coffee",
+  "tut.money.turn": "Try one, like -12 lunch or +850 paycheck, or press Next. Main's Money tile adds them up by month.",
+  "tut.globe.title": "Globe",
+  "tut.globe.watch": "Main's sky follows your day: the globe, the weather where you are, the moon and the light. Your place, units and the map are in Settings → Æther Loader → Main screen.",
+  "tut.cal.title": "Calendar",
+  "tut.cal.watch": "Notes with a date show on the calendar: daily notes, tasks with a due date, events. Open it from its tile.",
+  "tut.cal.done": "Month, week, day and year views are at the top. Click a day to add something to it. Back to Main next.",
+  "tut.g3d.title": "3D graph",
+  "tut.g3d.watch": "The same graph in three dimensions: fly along the strand. Drag to pan, scroll to zoom, hover a note to see it.",
+  "tut.g3d.open": "Open the 3D graph",
+  "tut.g3d.done": "Ctrl-hover a note for a preview; the command Fly to the current note finds where you are.",
+  "tut.tab.title": "New tab",
+  "tut.tab.watch": "A new tab opens on the lens, with your recent notes and a box to start one. Open a new tab:",
+  "tut.tab.open": "Open a new tab",
+  "tut.tab.done": "Type a name to make a note, or pick a recent one. Back to Main next.",
+  "tut.set.title": "Settings",
+  "tut.set.watch": "Everything Æther changes is in one settings page: the look, your region and currency, text size and motion, the graph, the map.",
+  "tut.set.open": "Open Æther's settings",
+  "tut.set.done": "Have a look around; close Settings when you're done.",
+  "upd.notice": "Æther {v} is available.",
+  "upd.now": "Update",
+  "upd.notes": "What's new",
+  "upd.later": "Later",
+  "upd.busy": "Updating Æther to {v}…",
+  "upd.done": "Æther updated to {v} ({n} files). Reload to finish.",
+  "upd.reload": "Reload now",
+  "upd.nothing": "Æther {v} has nothing to install here.",
+  "upd.failed": "Update failed, nothing was changed: {error}",
+  "tut.today.title": "Today",
+  "tut.today.watch": "Every day gets one note, made from a template and filed by date. Click Today to open it.",
+  "tut.today.done": "This is today's note. Write in it any time; the calendar shows every day you have one. Back to Main next.",
+  "tut.types.title": "Types",
+  "tut.types.watch": "Every note has a type. Each type has a page listing its open notes, with a box to make a new one.",
+  "tut.types.turn": "Your turn: open any type's page from this row.",
+  "tut.types.done": "A type's page lists what's open and makes new notes of that type. Back to Main next.",
+  "tut.priv.title": "Privacy",
+  "tut.priv.note": "Privacy example",
+  "tut.priv.watch": "Each note says who may read it, in its access property. local: only models on your own machine. cloud: any assistant you connect.",
+  "tut.priv.turn": "Your turn: it just switched to cloud. Click it to set it back to local.",
+  "tut.priv.turnReal": "Your turn: it just switched to cloud. Set access back to local here, in the note's properties.",
+  "tut.priv.done": "That's the access property; whole folders can be set at once. Unset means local.",
+  "tut.graph.title": "Graph",
+  "tut.graph.watch": "The graph shows every note and its links. Open it from here or the left bar.",
+  "tut.graph.open": "Open the graph",
+  "tut.graph.done": "The note you were on pulses, its links ripple, and recent notes glow faintly.",
+  "tut.end.title": "That's the essentials",
+  "tut.end.body": "That covers what Æther adds to Obsidian. Restart any time: Settings → Æther Loader, or the command Tutorial: start.",
+  "tut.end.stopped": "Tutorial stopped. Restart it any time with the command Tutorial: start.",
+  "tut.end.remove.one": "Remove the {n} tutorial note",
+  "tut.end.remove.other": "Remove the {n} tutorial notes",
   "main.capture.failed": "Could not capture: {error}",
   "main.agent.online": "b1u2th online · updated {ago}", "main.agent.quiet": "b1u2th quiet · last seen {ago}",
   "main.bills.overdue.one": "{n} bill overdue · {title}", "main.bills.overdue.other": "{n} bills overdue · {title}",
@@ -2976,7 +3546,7 @@ async function aeLibWrite(app, file, patch) {
     try { aeHouseOrder(fm); } catch (e) { /* order is cosmetic */ }
   });
 }
-// New Library notes use the same property set as the existing ones (from the Film/Series/Book templates).
+// New Library notes use the same property set as the existing ones (from Gaia's Film/Series/Book templates).
 const AE_LIB_TEMPLATES = {
   film: { folder: "Notes/Library/Films", fm: "tags:\n  - film\nauthor:\n  - \nbacklink: \"[[Films & Series.base]]\"\ncover:\noriginal-work:\ngenre:\n  - \ndirector:\n  - \nproducer:\n  - \nstarring:\n  - \ncinematography:\n  - \ndate-released:\nlocation-released:\nruntime:\nwatched:\nrating:\n" },
   series: { folder: "Notes/Library/Series", fm: "tags:\n  - series\nauthor:\n  - \nbacklink: \"[[Films & Series.base]]\"\ncover:\noriginal-work:\ngenre:\n  - \ndirector:\n  - \nproducer:\n  - \nstarring:\n  - \ncinematography:\ndate-released:\ndate-finished:\nlocation-released:\nseasons:\nepisodes:\nwatched:\nrating:\ncurrent-episode:\n" },
@@ -3790,9 +4360,17 @@ function aeCombo(parent, { value = "", placeholder = "", options = () => [], onC
     list.empty();
     const q = String(filter ?? "").toLowerCase();
     const opts = options().filter(o => !q || String(o).toLowerCase().includes(q)).slice(0, 300);
-    if (!opts.length) { hide(); return; }
+    const typed = String(filter ?? "").trim();
+    const offerNew = editable && typed && !opts.some(o => String(o).toLowerCase() === typed.toLowerCase());
+    if (!opts.length && !offerNew) { hide(); return; }
     // Short fixed lists (status, type, access…) show whole: no inner scroll to fight on the phone.
     list.style.maxHeight = opts.length <= 9 ? "none" : "240px";
+    if (offerNew) {
+      const add = list.createEl("div", { cls: "toolbar-fm-combo-item toolbar-fm-combo-new", text: `+ “${typed}”`, attr: { role: "option" } });
+      Object.assign(add.style, { padding: "7px 10px", cursor: "pointer", color: "var(--interactive-accent)" });
+      add.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse") e.preventDefault(); });
+      add.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); commit(typed); });
+    }
     for (const o of opts) {
       const it = list.createEl("div", { cls: "toolbar-fm-combo-item", text: o === "" ? "—" : o, attr: { role: "option" } });
       Object.assign(it.style, { padding: "7px 10px", cursor: "pointer" });
@@ -3843,11 +4421,12 @@ function aeRenderPropRows(container, fm, { commit, onAdded, type, mobile = false
     row.createEl("label", { cls: "toolbar-fm-key", text: key });
     const scalar = value == null || typeof value === "string";
     if (AE_PROP_ENUMS[key] && scalar) {
-      // Fixed vocabularies: pick-only, so tapping opens the list without the keyboard. "—" clears the value;
+      // House vocabularies: suggested, and a new value can be typed (+ "value"), except access, which stays
+      // pick-only because a typo there fails closed and hides the note. "—" clears the value;
       // the note's own value stays in the list even when it isn't one of the house choices.
       const cur = value == null ? "" : String(value);
       const opts = ["", ...AE_PROP_ENUMS[key], ...(cur && !AE_PROP_ENUMS[key].includes(cur) ? [cur] : [])];
-      aeCombo(row, { value: cur, label: key, editable: false, options: () => opts, onCommit: (v) => commit(key, v || null) });
+      aeCombo(row, { value: cur, label: key, editable: key !== "access", options: () => opts, onCommit: (v) => commit(key, v || null) });
       return;
     }
     if (key === "tags" && (value == null || Array.isArray(value) || typeof value === "string")) {
@@ -9303,7 +9882,17 @@ class AeLens {
     this.initGl();
     this.layout();
     this.load();
-    this.tick = () => { if (this.dead) return; this.raf = requestAnimationFrame(this.tick); try { this.frame(); } catch (e) { if (!this.warned) { this.warned = true; console.error("[ÆL lens]", e); } } };
+    // Paced, not every display refresh: on a 144 Hz screen the lens cost ~11% CPU at idle (profile 2026-12-05).
+    // Its motion is slow, so 30 fps looks the same; 12 fps while Obsidian isn't the focused window.
+    this.lastFrame = 0;
+    this.tick = (now) => {
+      if (this.dead) return;
+      this.raf = requestAnimationFrame(this.tick);
+      const gap = this.mode === "boot" ? 0 : document.hasFocus() ? 33 : 83;
+      if (now - this.lastFrame < gap) return;
+      this.lastFrame = now;
+      try { this.frame(); } catch (e) { if (!this.warned) { this.warned = true; console.error("[ÆL lens]", e); } }
+    };
     this.raf = requestAnimationFrame(this.tick);
     AE_LENS.live.add(this);
     // Keep pace with the day/night cycle: re-read the tones each minute, or 10x a second while debug's fast
@@ -10282,10 +10871,11 @@ function aeSunPoint(d, demoLng) {
 // asks once, then downloads the terrain (AWS elevation tiles) and OpenStreetMap's roads, buildings and place names
 // for the area around home, and saves them to the vault like the bakers do: metres east/north of the centre on the
 // terrain's own grid, no coordinates written. With the location service on, the same for wherever you are, in memory.
-function aeMapConsent(app) {
+function aeMapConsent(app, force = false) {
   const S = AETHER_RT.settings || {};
   if (S.mapFetch === true) return Promise.resolve(true);
   if (S.mapFetch === false) return Promise.resolve(false);
+  if (!force && aeTutHolding(S)) return Promise.resolve(false);
   if (AE_MAP_ASK.p) return AE_MAP_ASK.p;
   return (AE_MAP_ASK.p = new Promise((resolve) => {
     const m = new Modal(app), c = m.contentEl, say = (t) => c.createEl("p", { text: t });
@@ -11853,6 +12443,10 @@ function aeMainBuild(plugin, leaf, host, file) {
       if (/^[+\-−]\s*(?:[^\s\d]{1,3}\s*)?\d/.test(text) && typeof aeFinQuickAdd === "function") {
         const r = await aeFinQuickAdd(app, text.replace(/^−/, "-"));
         if (r) {
+          const demo = !!cap.__aeTutDemo; cap.__aeTutDemo = false;
+          const rf = r.path && app.vault.getAbstractFileByPath(r.path);
+          if (demo && rf) await app.fileManager.processFrontMatter(rf, (fm) => { fm.tutorial = true; });
+          try { cap.__aeOnFiled?.(rf, demo, "money"); } catch (e) { console.warn("[ÆL] tutorial: filed hook failed:", e); }
           input.value = "";
           capNote.empty();
           capNote.createSpan({ text: aeT(r.kind === "income" ? "main.capture.in" : "main.capture.out", { arrow: r.kind === "income" ? "▲" : "▼", amount: aeMoney(r.amount, r.currency || undefined) }) });
@@ -11877,6 +12471,10 @@ function aeMainBuild(plugin, leaf, host, file) {
         const had = (Array.isArray(fm.tags) ? fm.tags : fm.tags ? [fm.tags] : []).filter((t) => t != null && String(t).trim());
         fm.tags = [...new Set([...had.map(String), ...tags])];
       });
+      // The tutorial's own demo capture is labelled, so it can be removed afterwards.
+      const demo = !!cap.__aeTutDemo; cap.__aeTutDemo = false;
+      if (demo) await app.fileManager.processFrontMatter(f, (fm) => { fm.tutorial = true; });
+      try { cap.__aeOnFiled?.(f, demo); } catch (e) { console.warn("[ÆL] tutorial: filed hook failed:", e); }
       input.value = "";
       capNote.empty();
       capNote.createSpan({ text: aeT("main.capture.filed") });
@@ -11888,6 +12486,16 @@ function aeMainBuild(plugin, leaf, host, file) {
       new Notice(aeT("main.capture.failed", { error: err?.message ?? err }));
     } finally { capBtn.disabled = false; }
   });
+  // The interactive tutorial (G-079) drives the real capture box.
+  root.__aeCap = { cap, input, capBtn, capNote, hintStop, hintRun };
+  const tut = S.tutorial;
+  const tutLeft = tut && !tut.dismissed ? AE_TUT_STEPS.filter((k) => !tut.done?.[k] && !tut.skipped?.[k]) : [];
+  if (tutLeft.length && !AETHER_RT.tutOn) {
+    const pill = el(col, "button", "ae-tut-pill", aeT("tut.pill", { done: AE_TUT_STEPS.length - tutLeft.length, total: AE_TUT_STEPS.length }));
+    pill.type = "button";
+    pill.addEventListener("click", () => aeTutorialRun(plugin));
+    col.insertBefore(pill, cap);
+  }
 
   const tiles = el(col, "div", "ae-main-tiles");
   const panels = el(col, "div", "ae-main-panels");
@@ -13984,7 +14592,7 @@ function aeGlUsable(r) {
     && typeof r.scale === "number" && typeof r.panX === "number" && typeof r.panY === "number" && typeof r.nodeScale === "number"
     && r.nodes.every((n) => "x" in n && "y" in n && typeof n.getSize === "function"));
 }
-// A cheap guess that this machine is a low-end one (4 cores or 4 GB); a measured frame-budget breach also counts.
+// A cheap guess that this machine is zephyr-class (4 cores or 4 GB); a measured frame-budget breach also counts.
 function aeGlSlowGuess() {
   const hc = navigator.hardwareConcurrency || 8, dm = navigator.deviceMemory || 8;
   return hc <= 4 || dm <= 4;
@@ -14087,7 +14695,39 @@ function aeGlOrganism(view, r, ctl, o, getLayer) {
   const glides = new Map();             // node id -> { from: [x, y], t0 } while it returns to its place
   let dead = false, placed = new Map(), targets = new Map(), info = new Map(), layVer = -1, dragId = null, mode = "pin";
   let glideT = 0, gfx = null, veinKey = "", veinGeo = [], center = null, posts = 0, releaseT = 0;
-  const post = (m) => { posts++; try { r.worker.postMessage(m); } catch (e) { /* the worker went with its view */ } };
+  let lastPostAt = 0, verifyT = 0, frameN = 0, verifyAt = 0;
+  const post = (m) => { posts++; lastPostAt = performance.now(); try { r.worker.postMessage(m); } catch (e) { /* the worker went with its view */ } };
+  // The worker can be handed the graph's nodes again without their count changing (after a reload, say), which
+  // drops its pins while we still count them as held. A check samples the held nodes now and then (a few frames
+  // while the graph draws anyway, and once 3 s after we post): if any sits away from its place, all are pinned
+  // again. It posts nothing while the pins hold, and runs nothing while the graph is idle.
+  const verify = () => {
+    if (dead || !pinned.size || performance.now() - lastPostAt < 1500) return;
+    const drag = r.dragNode ? r.dragNode.id : null;
+    const ids = [...pinned.keys()], step = Math.max(1, Math.floor(ids.length / 24));
+    for (let k = (verifyAt++ % step); k < ids.length; k += step) {
+      const id = ids[k], p = pinned.get(id), n = r.nodeLookup[id];
+      if (!n || id === drag || glides.has(id) || p.released || n !== p.node || n.x == null) continue;
+      if (Math.abs(n.x - p.x) + Math.abs(n.y - p.y) > 5) { pinned.clear(); tick(); checkWorker(); return; }
+    }
+  };
+  // A worker that has died answers nothing, and the graph sits frozen off its places (seen 2026-12-01 after a plugin
+  // reload). If a re-pin gets no answer in 2 s, the view is rebuilt once (a fresh worker), at most once a minute.
+  let workerMsgAt = 0;
+  const onWorkerMsg = () => { workerMsgAt = performance.now(); };
+  try { r.worker.addEventListener("message", onWorkerMsg); } catch (e) { /* no worker */ }
+  const checkWorker = () => {
+    const asked = performance.now();
+    window.setTimeout(() => {
+      if (dead || workerMsgAt >= asked) return;
+      const leaf = view.leaf, last = (leaf && leaf.__aeRebuiltAt) || 0;
+      if (!leaf || typeof leaf.rebuildView !== "function" || Date.now() - last < 60000) return;
+      leaf.__aeRebuiltAt = Date.now();
+      console.warn("[ÆL] graph worker not answering; rebuilding the graph view");
+      try { leaf.rebuildView(); } catch (e) { console.error("[ÆL] graph rebuild failed:", e); }
+    }, 2000);
+  };
+  const verifySoon = () => { clearTimeout(verifyT); verifyT = window.setTimeout(() => { verifyT = 0; verify(); }, 3000); };
   const num = (v, d) => (v !== null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
   // forces.center in layout.json (optional): the graph's centre force while the layout holds. The renderer's
   // setForces is wrapped so a change in Graph settings keeps it; released, the view's own value goes back.
@@ -14159,7 +14799,7 @@ function aeGlOrganism(view, r, ctl, o, getLayer) {
     }
     // Pinned nodes jump to their places in the simulation's first step; the nudge only lets the few free nodes
     // (attachments, tags, notes no hub lists) settle round them, then the graph cools and stops.
-    if (moved) post({ alpha: far > 20 ? 0.3 : 0.05, run: true });
+    if (moved) { post({ alpha: far > 20 ? 0.3 : 0.05, run: true }); verifySoon(); }
     if (leaves && mode === "seed") {
       clearTimeout(releaseT);
       releaseT = setTimeout(() => {
@@ -14243,6 +14883,9 @@ function aeGlOrganism(view, r, ctl, o, getLayer) {
     const V = veinCfg() || { rest: 0.2, glow: 0, width: 1 }, vis = visibility();
     const dpr = devicePixelRatio, px = dpr / r.scale, color = (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
     const glow = !o.mobile && o.glow !== "off" && V.glow > 0, rest = V.rest * vis;
+    const P0 = ctl.layoutPositions(), dnaP = P0 && P0.dna && typeof P0.dna === "object" ? P0.dna : null;
+    const helix = !dnaP && !!(P0 && P0.shape === "helix" && Array.isArray(P0.orbs) && P0.orbs.length > 1);
+    const helixOrbs = helix ? new Set(P0.orbs.map((x) => x && x.id).filter(Boolean)) : null;
     // Added light rather than paint on a dark theme; on a light one an added colour would vanish into the white.
     gfx.blendMode = document.body.classList.contains("theme-dark") ? PIXI.BLEND_MODES.ADD : PIXI.BLEND_MODES.NORMAL;
     for (const [a, b] of pairs()) {
@@ -14256,7 +14899,7 @@ function aeGlOrganism(view, r, ctl, o, getLayer) {
       const c = [(p0[0] + p1[0]) / 2 + nx * bend, (p0[1] + p1[1]) / 2 + ny * bend];
       const da = (info.get(a) || {}).depth || 0, w0 = Math.max(0.7, 1.6 - da * 0.3) * V.width * px, w1 = 0.45 * V.width * px;
       veinGeo.push({ a, b, p0, c, p1, w0, w1 });
-      if (rest < 0.005) continue;
+      if (rest < 0.005 || dnaP || (helixOrbs && helixOrbs.has(a) && helixOrbs.has(b))) continue;
       for (const [scale, alpha] of glow ? [[4, V.glow * vis], [1, rest]] : [[1, rest]]) {
         const left = [], right = [];
         for (let i = 0; i <= 16; i++) {
@@ -14274,10 +14917,84 @@ function aeGlOrganism(view, r, ctl, o, getLayer) {
         gfx.endFill();
       }
     }
+    // The helix (b1u 2026-12-01, "doesn't follow a double helix"): two strands drawn as one continuous wave each,
+    // through the orbs (strand 1) and their mirror (strand 2), crossing in the clear gap between two tiers; the strand
+    // in front is wider and brighter, the one behind thin, swapping at each crossing; rungs join the strands at each
+    // tier. Built with the veins, so nothing per frame.
+    if (helix && rest >= 0.005) {
+      const os = P0.orbs.map((x) => { const n = x.id && r.nodeLookup[x.id]; return { x: n && n.x != null ? n.x : num(x.x, 0), y: n && n.y != null ? n.y : num(x.y, 0) }; })
+        .sort((p, q) => p.y - q.y);
+      const amp = Math.max(1, ...os.map((p) => Math.abs(p.x))), wf = 2.6 * V.width * px, wb = 0.8 * V.width * px, N = 40;
+      for (const sgn of [1, -1]) {
+        for (let k = 0; k + 1 < os.length; k++) {
+          const a0 = os[k], a1 = os[k + 1], side = (a0.x >= 0 ? 1 : -1) * sgn;
+          const left = [], right = [];
+          for (let i = 0; i <= N; i++) {
+            const t = i / N, y = a0.y + (a1.y - a0.y) * t, x = side * amp * Math.cos(Math.PI * t);
+            // depth: strand 1 in front on even gaps, behind on odd ones; strand 2 the other way
+            const front = (k % 2 === 0) === (sgn === 1), d = Math.sin(Math.PI * t), w = (front ? wb + (wf - wb) * d : wb) / 2;
+            const dx = -side * amp * Math.PI * Math.sin(Math.PI * t), dy = a1.y - a0.y, l = Math.hypot(dx, dy) || 1;
+            left.push(x - (dy / l) * w, y + (dx / l) * w);
+            right.unshift(x + (dy / l) * w, y - (dx / l) * w);
+          }
+          const front = (k % 2 === 0) === (sgn === 1);
+          gfx.beginFill(color, Math.min(1, rest * (front ? 2.2 : 1.1)));
+          gfx.drawPolygon(left.concat(right));
+          gfx.endFill();
+        }
+      }
+      // Base pairs: a faint rung across the strands at each tier and a third of the way either side of it.
+      gfx.lineStyle(0.9 * V.width * px, color, Math.min(1, rest * 0.9));
+      for (let k = 0; k + 1 < os.length; k++) {
+        const a0 = os[k], a1 = os[k + 1];
+        for (const t of [0, 1 / 6, 1 / 3, 2 / 3, 5 / 6]) {
+          const y = a0.y + (a1.y - a0.y) * t, x = amp * Math.cos(Math.PI * t);
+          if (Math.abs(x) < amp * 0.25) continue;
+          gfx.moveTo(-x, y); gfx.lineTo(x, y);
+        }
+      }
+      const last = os[os.length - 1]; gfx.moveTo(-amp, last.y); gfx.lineTo(amp, last.y);
+      gfx.lineStyle(0);
+    }
+    // The DNA molecule (b1u 2026-12-01): two backbones x = +/-A cos(wy) the whole height, each stretch in its chakra
+    // band's colour, wider where it turns toward you (z > 0); a faint rung across at each row of notes; and, far out,
+    // each band as one soft glow so the tall figure reads as seven clusters. Built with the veins (once per zoom step).
+    if (dnaP && rest >= 0.005) {
+      const A = num(dnaP.amplitude, 1800), w = num(dnaP.omega, 0.001), ph = num(dnaP.phase, 0), y0 = num(dnaP.y0, 0), y1 = num(dnaP.y1, 0);
+      const bands = Array.isArray(dnaP.bands) ? dnaP.bands : [];
+      const colAt = (y) => { const b = bands.find((q) => y >= q.y0 && y <= q.y1); if (!b) return color; const c = aeGlHsl(num(b.hue, 0), 0.7, 0.6); return (c[0] << 16) | (c[1] << 8) | c[2]; };
+      const step = Math.max(20, Math.PI / w / 26), wf = 1.4 * V.width * px, wb = 0.5 * V.width * px;
+      for (const sgn of [1, -1]) {
+        let left = [], right = [], cur = null;
+        const flush = () => { if (left.length > 2) { gfx.beginFill(cur, Math.min(1, rest * 1.1)); gfx.drawPolygon(left.concat(right)); gfx.endFill(); } };
+        for (let y = y0; y <= y1 + step; y += step) {
+          const yy = Math.min(y, y1), x = sgn * A * Math.cos(w * yy + ph), z = sgn * A * Math.sin(w * yy + ph), c = colAt(yy);
+          const half = (wb + (wf - wb) * Math.max(0, z / A)) / 2, dx = -sgn * A * w * Math.sin(w * yy + ph), l = Math.hypot(dx, 1) || 1;
+          const pl = [x - (1 / l) * half, yy + (dx / l) * half], pr = [x + (1 / l) * half, yy - (dx / l) * half];
+          if (c !== cur) { if (cur !== null) { left.push(...pl); right.unshift(...pr); flush(); } left = []; right = []; cur = c; }
+          left.push(...pl); right.unshift(...pr);
+          if (y >= y1) break;
+        }
+        flush();
+      }
+      const rows = new Set();
+      for (const id in P0.nodes || {}) { const v = P0.nodes[id]; if (v && v[2] === "l") rows.add(v[1]); }
+      for (const y of rows) {
+        const x = A * Math.cos(w * y + ph);
+        gfx.lineStyle(0.6 * V.width * px, colAt(y), Math.min(1, rest * 0.35));
+        gfx.moveTo(-x, y); gfx.lineTo(x, y);
+      }
+      gfx.lineStyle(0);
+      const far = Math.max(0, Math.min(1, 1 - r.scale / dpr / 0.035));
+      if (far > 0.02) for (const b of bands) {
+        const c = aeGlHsl(num(b.hue, 0), 0.75, 0.62), col = (c[0] << 16) | (c[1] << 8) | c[2], cy = (b.y0 + b.y1) / 2, ry = (b.y1 - b.y0) / 2 + 300;
+        for (const [k, a] of [[1.5, 0.05], [1.2, 0.08], [1, 0.1]]) { gfx.beginFill(col, a * far); gfx.drawEllipse(0, cy, A * k, ry * (0.9 + 0.1 * k)); gfx.endFill(); }
+      }
+    }
     // The chakra orbs (b1u 2026-11-30): a soft glow in each chakra's hue round its place on the spine, violet at the
     // crown to red at the root; glow.spine in layout.json sets the strength (0 = none). Drawn with the veins, so it
     // costs nothing between rebuilds. The phone and a slow machine draw only the inner ring.
-    const P = ctl.layoutPositions(), L = ctl.layoutData() || {}, gs = Math.max(0, Math.min(1, num(L.glow && L.glow.spine, 0.22)));
+    const P = P0, L = ctl.layoutData() || {}, gs = Math.max(0, Math.min(1, num(L.glow && L.glow.spine, 0.22)));
     if (P && Array.isArray(P.orbs) && gs > 0) {
       for (const orb of P.orbs) {
         const n = orb.id && r.nodeLookup[orb.id], x = n && n.x != null ? n.x : num(orb.x, 0), y = n && n.y != null ? n.y : num(orb.y, 0);
@@ -14308,15 +15025,177 @@ function aeGlOrganism(view, r, ctl, o, getLayer) {
     build(rgb);
   };
   // In the graph's transform pass (aeGlAttach's perFrame): notice a drag ending, keep the veins on their hubs.
+  // ── Bundled links (b1u 2026-11-30: links should "follow along as a vein across the route it ought to travel") ──
+  // Each of Obsidian's links is drawn along its way through the hierarchy: from note A to A's hub, along the veins to
+  // B's hub, to B, as one smooth curve pulled towards the straight line by (1 - strength), so links that share a path
+  // run together like a nerve and thin out at their ends. Obsidian's own straight lines are hidden meanwhile
+  // (gentleLines, via layoutLinks()). Positions are fixed, so it is built once into one Graphics under the veins and
+  // rebuilt only when the places, the link set, the zoom (by a quarter) or the colours change; never per frame.
+  // Hovering a note or a hub redraws just its routes brighter, in the accent.
+  let bgfx = null, hgfx = null, bundleKey = "", hotKey = "", bundleMs = 0, bundleN = 0, hotAt = 0, bundleWhy = {};
+  const bundleCfg = () => {
+    const L = ctl.layoutData() || {}, b = L.links && typeof L.links === "object" ? L.links : {};
+    return { on: b.bundle !== false, beta: Math.max(0, Math.min(1, num(b.strength, 0.85))), rest: Math.max(0, Math.min(1, num(b.rest, 0.1))) };
+  };
+  const ownerOf = (id) => {
+    const P = ctl.layoutPositions(), v = P && P.nodes && P.nodes[id];
+    if (targets.has(id)) return id;
+    if (v && v[6] && targets.has(v[6])) return v[6];
+    return hubOf(id);
+  };
+  let routeWhy = "";
+  // DNA (layout-positions dna): every link runs in to backbone A at its note's height, along the backbone, and out.
+  const dnaRoute = (na, nb, D) => {
+    const A = num(D.amplitude, 1800), w = num(D.omega, 0.001), ph = num(D.phase, 0), ya = na.y, yb = nb.y;
+    const pts = [[na.x, na.y]], n = Math.min(40, Math.max(1, Math.ceil(Math.abs(yb - ya) / (Math.PI / w / 6))));
+    for (let i = 0; i <= n; i++) { const y = ya + ((yb - ya) * i) / n; pts.push([A * Math.cos(w * y + ph), y]); }
+    pts.push([nb.x, nb.y]);
+    return pts;
+  };
+  const routePts = (a, b) => {
+    const na = r.nodeLookup[a], nb = r.nodeLookup[b];
+    if (!na || !nb || na.x == null || nb.x == null) return null;
+    const Pd = ctl.layoutPositions(), Dn = Pd && Pd.dna;
+    if (Dn && typeof Dn === "object") return dnaRoute(na, nb, Dn);
+    let ha = ownerOf(a), hb = ownerOf(b);
+    // A note no hub owns (the halo, an unresolved link's ghost) rides in through the other end's hub.
+    if (!ha && hb) ha = hb; else if (!hb && ha) hb = ha;
+    const pts = [[na.x, na.y]];
+    if (ha && hb && ha !== hb) {
+      const path = route(ha, hb);
+      if (!path) routeWhy = "noRoute";
+      if (path) {
+        const h0 = r.nodeLookup[ha];
+        if (ha !== a && h0) pts.push([h0.x, h0.y]);
+        for (const [v, fwd] of path) { pts.push([v.c[0], v.c[1]]); const e = fwd ? v.p1 : v.p0; pts.push([e[0], e[1]]); }
+        if (hb === b) pts.pop();
+      }
+    } else if (ha && ha !== a && ha !== b) {
+      const h0 = r.nodeLookup[ha];
+      if (h0) pts.push([h0.x, h0.y]);          // two notes of one hub: through their hub
+    } else routeWhy = ha ? "toOwnHub" : "noOwner";
+
+    pts.push([nb.x, nb.y]);
+    return pts;
+  };
+  const strokeRoute = (g, pts, beta) => {
+    const n = pts.length - 1, [x0, y0] = pts[0], [xn, yn] = pts[n];
+    const q = pts.map(([x, y], i) => [beta * x + (1 - beta) * (x0 + ((xn - x0) * i) / n), beta * y + (1 - beta) * (y0 + ((yn - y0) * i) / n)]);
+    g.moveTo(q[0][0], q[0][1]);
+    if (q.length < 3) { g.lineTo(q[1][0], q[1][1]); return; }
+    for (let i = 1; i < q.length - 1; i++) {
+      const mx = (q[i][0] + q[i + 1][0]) / 2, my = (q[i][1] + q[i + 1][1]) / 2;
+      if (i === q.length - 2) g.quadraticCurveTo(q[i][0], q[i][1], q[i + 1][0], q[i + 1][1]);
+      else g.quadraticCurveTo(q[i][0], q[i][1], mx, my);
+    }
+  };
+  // The same curve strokeRoute draws, as a polyline (graph units): for the suggested links' dashes and hit-test.
+  const bundleLine = (a, b) => {
+    const B = bundleCfg();
+    if (!B.on || !placed.size) return null;
+    const pts = routePts(a, b);
+    if (!pts || pts.length < 3) return pts;
+    const n = pts.length - 1, [x0, y0] = pts[0], [xn, yn] = pts[n];
+    const q = pts.map(([x, y], i) => [B.beta * x + (1 - B.beta) * (x0 + ((xn - x0) * i) / n), B.beta * y + (1 - B.beta) * (y0 + ((yn - y0) * i) / n)]);
+    const out = [q[0]];
+    let cx = q[0][0], cy = q[0][1];
+    for (let i = 1; i < q.length - 1; i++) {
+      const last = i === q.length - 2, ex = last ? q[i + 1][0] : (q[i][0] + q[i + 1][0]) / 2, ey = last ? q[i + 1][1] : (q[i][1] + q[i + 1][1]) / 2;
+      for (let k = 1; k <= 6; k++) { const t = k / 6, u = 1 - t; out.push([u * u * cx + 2 * u * t * q[i][0] + t * t * ex, u * u * cy + 2 * u * t * q[i][1] + t * t * ey]); }
+      cx = ex; cy = ey;
+    }
+    return out;
+  };
+  const drawBundles = () => {
+    const B = bundleCfg(), layer = getLayer();
+    if (!B.on || !placed.size || !veinGeo.length) {
+      if (bgfx) bgfx.visible = false;
+      if (hgfx) hgfx.visible = false;
+      return;
+    }
+    if (!bgfx || bgfx.destroyed) { bgfx = new PIXI.Graphics(); bgfx.eventMode = "none"; bundleKey = ""; }
+    if (!hgfx || hgfx.destroyed) { hgfx = new PIXI.Graphics(); hgfx.eventMode = "none"; hotKey = ""; }
+    // Under the veins (the vein Graphics is the layer's first child), above nothing of Obsidian's that still shows.
+    if (bgfx.parent !== layer) layer.addChildAt(bgfx, 0);
+    if (hgfx.parent !== layer) layer.addChildAt(hgfx, Math.min(layer.children.length, (gfx && gfx.parent === layer ? layer.getChildIndex(gfx) : 0) + 1));
+    bgfx.visible = hgfx.visible = true;
+    const dpr = devicePixelRatio, px = dpr / r.scale, vc = veinCfg(), vis = visibility();
+    // Obsidian's own line colour (its alpha is zeroed while bundling, its colour stays).
+    const line = r.colors && r.colors.line && typeof r.colors.line.rgb === "number" ? r.colors.line.rgb : 0xaaaaaa;
+    const accent = aeGlCss("--interactive-accent", "#7f6df2") || [127, 109, 242], acc = (accent[0] << 16) | (accent[1] << 8) | accent[2];
+    // Native GL lines: one device pixel at any zoom, so zooming and panning never rebuild them (b1u 2026-12-01: the
+    // helix "runs a little slowly"; a scale-dependent width re-tessellated all ~2k routes at each zoom step). The
+    // strength is the Graphics' alpha, set per frame for nothing.
+    const key = layVer + "|" + r.links.length + "|" + veinGeo.length + "|" + B.beta + "|" + line;
+    if (key !== bundleKey) {
+      bundleKey = key; hotKey = "";
+      const t0 = performance.now();
+      bgfx.clear();
+      bgfx.lineStyle({ width: 1, color: line, alpha: 1, native: true });
+      let n = 0;
+      const why = {};
+      for (const l of r.links) {
+        routeWhy = "";
+        const pts = l.source && l.target ? routePts(l.source.id, l.target.id) : null;
+        if (!pts) { why.unplaced = (why.unplaced || 0) + 1; continue; }
+        if (pts.length < 3) why[routeWhy || "short"] = (why[routeWhy || "short"] || 0) + 1;
+        strokeRoute(bgfx, pts, B.beta);
+        n++;
+      }
+      bundleN = n; bundleWhy = why; bundleMs = performance.now() - t0;
+    }
+    // ~2k hairlines share the trunk and add up, so each is very faint (b1u 2026-12-01: the strands "break the focal
+    // point"; the notes are what the eye should land on).
+    bgfx.alpha = B.rest * 0.22 * Math.max(0.35, vis);
+    // The hovered note's (or hub's) routes, lit.
+    const h = r.highlightNode ? r.highlightNode.id : null, hk = (h || "") + "|" + bundleKey + "|" + (h ? Math.round(Math.log(r.scale) / Math.log(1.25)) : "");
+    if (hk !== hotKey) {
+      hotKey = hk; hotAt = performance.now();
+      hgfx.clear();
+      if (h) {
+        // A local glow (b1u 2026-12-01: a hover "lit the whole chain"): each route starts at the hovered note, fades
+        // along its path and stops after about two bands' length; the far note lights on its own, and the last
+        // stretch into it shows faintly so you can see where the route lands.
+        const act = vc ? vc.active : 0.8, Pd = ctl.layoutPositions(), Dn = Pd && Pd.dna;
+        const nb = Dn && Array.isArray(Dn.bands) && Dn.bands.length ? Dn.bands.length : 7;
+        const reach = Dn ? (1.1 * Math.abs(num(Dn.y1, 0) - num(Dn.y0, 0))) / nb : 5000;
+        for (const l of r.links) {
+          if (!l.source || !l.target || (l.source.id !== h && l.target.id !== h)) continue;
+          let pts = routePts(l.source.id, l.target.id);
+          if (!pts) continue;
+          if (l.target.id === h) pts = pts.slice().reverse();
+          const n = pts.length - 1, [x0, y0] = pts[0], [xn, yn] = pts[n];
+          const q = pts.map(([x, y], i) => [B.beta * x + (1 - B.beta) * (x0 + ((xn - x0) * i) / n), B.beta * y + (1 - B.beta) * (y0 + ((yn - y0) * i) / n)]);
+          let d = 0;
+          for (let i = 1; i < q.length && d < reach; i++) {
+            const seg = Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]), a = act * Math.max(0, 1 - (d + seg / 2) / reach);
+            d += seg;
+            if (a < 0.01) break;
+            hgfx.lineStyle({ width: 1.2 * px, color: acc, alpha: a, cap: PIXI.LINE_CAP.ROUND });
+            hgfx.moveTo(q[i - 1][0], q[i - 1][1]); hgfx.lineTo(q[i][0], q[i][1]);
+          }
+          if (d >= reach && q.length > 1) {
+            hgfx.lineStyle({ width: 1 * px, color: acc, alpha: act * 0.3, cap: PIXI.LINE_CAP.ROUND });
+            hgfx.moveTo(q[n - 1][0], q[n - 1][1]); hgfx.lineTo(q[n][0], q[n][1]);
+          }
+        }
+      }
+    }
+    // Eases in over about 150 ms (the graph is drawing anyway while the hover changes); at once under reduced motion.
+    hgfx.alpha = aeReduceMotion() ? 1 : Math.min(1, (performance.now() - hotAt) / 150);
+    if (hgfx.alpha < 1) { try { r.changed(); } catch (e) { /* next frame */ } }
+  };
   let seenN = -1;
   const frame = () => {
     if (dead) return;
     // Nodes arriving (a graph built, a filter changed, a pane shown again) are pinned in this frame, not a second
     // later; tick() posts only for nodes not already pinned, so this costs nothing once they are.
     if (r.nodes.length !== seenN) { seenN = r.nodes.length; tick(); }
+    else if (++frameN % 30 === 0) verify();
     const d = r.dragNode ? r.dragNode.id : null;
     if (d !== dragId) { if (dragId && placed.has(dragId)) letGo(dragId); dragId = d; }
     drawVeins();
+    drawBundles();
   };
   // For the trails (G-139): the hub a note hangs from (itself if it is one, else its deepest linked hub), and the chain
   // of veins between two hubs (breadth-first over the veins, each step with the direction it is walked in).
@@ -14353,7 +15232,7 @@ function aeGlOrganism(view, r, ctl, o, getLayer) {
   };
   const timer = window.setInterval(tick, 1000);
   const self = {
-    frame, tick, veins: () => veinGeo, pinned: () => [...pinned.values()].filter((p) => !p.released).length + glides.size, posts: () => posts,
+    frame, tick, veins: () => veinGeo, bundleLine, bundles: () => ({ on: bundleCfg().on, links: bundleN, buildMs: +bundleMs.toFixed(1), straight: bundleWhy }), pinned: () => [...pinned.values()].filter((p) => !p.released).length + glides.size, posts: () => posts,
     placed: () => placed,
     veinCfg, visibility, hubOf, route, hubs: () => targets, core: () => idOf("Main"),
     // The crown orb (the brain: agents' homes and trail starts live there); Main when there is no layout.
@@ -14364,6 +15243,8 @@ function aeGlOrganism(view, r, ctl, o, getLayer) {
       clearInterval(timer);
       clearTimeout(releaseT);
       if (glideT) clearInterval(glideT);
+      clearTimeout(verifyT);
+      try { r.worker.removeEventListener("message", onWorkerMsg); } catch (e) { /* worker gone */ }
       // Pins stay in the worker unless the layout is really over for this graph (Layout set to Free, the living
       // graph off, the view closed): a plugin reload or a restart of the living graph re-attaches at once, and
       // releasing first would let the whole graph fall into a blob and fly back (b1u 2026-11-30).
@@ -14379,6 +15260,8 @@ function aeGlOrganism(view, r, ctl, o, getLayer) {
       setCenter(null);
       if (gfx && !gfx.destroyed) { if (gfx.parent) gfx.parent.removeChild(gfx); gfx.destroy(); }
       gfx = null;
+      for (const g of [bgfx, hgfx]) if (g && !g.destroyed) { if (g.parent) g.parent.removeChild(g); g.destroy(); }
+      bgfx = hgfx = null;
       AE_GL_ORGS.delete(self);
     },
   };
@@ -14471,6 +15354,13 @@ function aeGlAttach(view, ctl) {
     // The same for a pane that was hidden (sidebar tab, collapsed split: zero size) and is shown again.
     const vs = r.nodes.length + "|" + (r.width > 0 && r.height > 0);
     if (vs !== seenNodes) { seenNodes = vs; sweep(true); if (org) org.tick(); }
+    // The glow layer is its own canvas: redraw it in this same frame when the view moved, so glows stay on their
+    // notes while panning and zooming instead of catching up a frame or a 300 ms pass later (b1u 2026-12-05).
+    const vk = r.scale + "|" + r.panX + "|" + r.panY;
+    if (vk !== glowViewKey) {
+      glowViewKey = vk;
+      if (effects.size || trails.length || navHere || navRecent.length) { if (raf) { cancelAnimationFrame(raf); raf = 0; } lastDraw = 0; draw(); }
+    }
     const dpr = devicePixelRatio, k = r.scale / dpr, hover = r.highlightNode || null;
     for (const n of r.nodes) {
       const c = n.circle;
@@ -14577,6 +15467,7 @@ function aeGlAttach(view, ctl) {
   const sweep = (inFrame) => {
     if (dead) return;
     if (!aeGlUsable(r)) { ctl.gone(view, "renderer"); return; }
+    if (!inFrame) navCheck();
     const t = performance.now();
     if (t - hubsAt > 10000 || byLinks.length !== r.nodes.length) computeHubs();
     // A note's frontmatter changed (its type, kind or folder): its icon is resolved again and swapped in place.
@@ -14692,7 +15583,7 @@ function aeGlAttach(view, ctl) {
     ctx.fillStyle = g;
     ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
   };
-  let lastDraw = 0, lastRaf = 0;
+  let lastDraw = 0, lastRaf = 0, navOnly = false, glowViewKey = "";
   const draw = () => {
     raf = 0;
     if (dead) return;
@@ -14700,7 +15591,7 @@ function aeGlAttach(view, ctl) {
     if (lastRaf && document.visibilityState === "visible") { stats.deltas.push(pnow - lastRaf); if (stats.deltas.length > 90) stats.deltas.shift(); }
     lastRaf = pnow;
     const fps = ctl.fps();
-    if (pnow - lastDraw < 1000 / fps - 2) { raf = requestAnimationFrame(draw); return; }
+    if (pnow - lastDraw < (navOnly ? 41 : 1000 / fps - 2)) { raf = requestAnimationFrame(draw); return; }   // the nav pulse alone runs at 24 fps
     lastDraw = pnow;
     const mode = o.effect, t0 = performance.now(), now = Date.now(), dpr = devicePixelRatio, reduced = mode === "fade" || aeReduceMotion();
     const fadeMs = o.fadeMs, flick = mode === "shimmer" || mode === "fade" ? 0 : AE_GL_FLICKER_MS;
@@ -14739,7 +15630,10 @@ function aeGlAttach(view, ctl) {
         ctx.beginPath(); ctx.arc(x, y, Math.max(3 * dpr, nodeR * 1.35), 0, 6.2832); ctx.stroke();
       }
     }
-    const more = drawTrails(reduced);
+    const trailsMore = drawTrails(reduced);
+    const navMore = drawNav(reduced);
+    navOnly = navMore && !trailsMore && !effects.size;
+    const more = trailsMore || navMore;
     const ms = performance.now() - t0;
     stats.frames++; stats.drawMs += ms;
     if (stats.deltas.length >= 60) {
@@ -14748,7 +15642,7 @@ function aeGlAttach(view, ctl) {
       stats.deltas.length = 0;
     }
     if (effects.size || more) raf = requestAnimationFrame(draw);
-    else { ctx.clearRect(0, 0, overlay.width, overlay.height); lastRaf = 0; }
+    else { if (!navHere && !navRecent.length) ctx.clearRect(0, 0, overlay.width, overlay.height); lastRaf = 0; }   // a still nav frame stays drawn
   };
   const kick = () => { if (!raf && !dead) raf = requestAnimationFrame(draw); };
 
@@ -14824,6 +15718,70 @@ function aeGlAttach(view, ctl) {
     return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
   };
   const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
+  // ── Where you are (b1u 2026-12-05: "difficult to find where you are or what's been changing") ──
+  // The note open in the main area pulses softly with its linked notes rippling after it; the last notes you opened
+  // glow faintly, dimmer the older they are. Checked in the 300 ms pass; redrawn when the note, the recents or the
+  // view change, and animated (15 fps) only while a current note is in this graph. Reduced motion: still.
+  const NAV_RECENT = 8;
+  let navHere = null, navRecent = [], navSig = "";
+  const navCheck = () => {
+    if (o.effect === "off" || o.navGlow === false) { if (navHere || navRecent.length) { navHere = null; navRecent = []; navSig = ""; kick(); } return; }
+    const ws = ctl.app.workspace;
+    const leaf = ws.getMostRecentLeaf ? ws.getMostRecentLeaf(ws.rootSplit) : null;
+    const here = leaf && leaf.view && leaf.view.file ? leaf.view.file.path : null;
+    const rec = (ws.getLastOpenFiles ? ws.getLastOpenFiles() : []).filter((p) => p !== here && r.nodeLookup[p]).slice(0, NAV_RECENT);
+    const sig = here + "|" + rec.join("|") + "|" + r.scale.toFixed(5) + "|" + Math.round(r.panX) + "|" + Math.round(r.panY) + "|" + r.width + "x" + r.height;
+    if (sig === navSig) return;
+    const moved = here !== navHere;
+    navSig = sig; navHere = here && r.nodeLookup[here] ? here : null; navRecent = rec;
+    if (moved && navHere) navFollow(r.nodeLookup[navHere]);
+    kick();
+  };
+  // Opening a note glides this graph to it when it's off-screen (only on a note change, never against your own panning).
+  let followRaf = 0;
+  const navFollow = (n) => {
+    if (!n || n.x == null || !(r.width > 0 && r.height > 0) || o.navFollow === false) return;
+    const d = devicePixelRatio, W = r.width * d, H = r.height * d, x = n.x * r.scale + r.panX, y = n.y * r.scale + r.panY, m = 0.12;
+    if (x > W * m && x < W * (1 - m) && y > H * m && y < H * (1 - m)) return;
+    const fx = r.panX, fy = r.panY, tx = W / 2 - n.x * r.scale, ty = H / 2 - n.y * r.scale, t0 = performance.now(), dur = aeReduceMotion() ? 0 : 450;
+    cancelAnimationFrame(followRaf);
+    const step = () => {
+      if (dead) return;
+      const u = dur ? Math.min(1, (performance.now() - t0) / dur) : 1, e = 1 - Math.pow(1 - u, 3);
+      r.setPan(fx + (tx - fx) * e, fy + (ty - fy) * e); r.changed();
+      if (u < 1) followRaf = requestAnimationFrame(step);
+    };
+    followRaf = requestAnimationFrame(step);
+  };
+  const drawNav = (reduced) => {
+    if (!navHere && !navRecent.length) return false;
+    if (!(r.width > 0 && r.height > 0) || document.visibilityState !== "visible") return false;
+    const dpr = devicePixelRatio, S = r.scale, acc = aeGlCss("--interactive-accent", "#7f6df2") || [127, 109, 242];
+    const at = (n) => [n.x * S + r.panX, n.y * S + r.panY, n.getSize() * r.nodeScale * S];
+    navRecent.forEach((p, i) => {
+      const n = r.nodeLookup[p];
+      if (!n || n.x == null) return;
+      const [x, y, nr] = at(n);
+      blob(x, y, Math.max(12 * dpr, nr * 3), acc, 0.22 * (1 - i / (NAV_RECENT + 1)));
+    });
+    const h = navHere && r.nodeLookup[navHere];
+    if (!h || h.x == null) return false;
+    const t = performance.now() / 1000, wave = (lag) => (reduced ? 0.6 : 0.5 + 0.5 * Math.sin((t - lag) * 2 * Math.PI / 1.8));
+    const [x, y, nr] = at(h), p0 = wave(0);
+    ctx.lineWidth = 1.25 * dpr;
+    for (const k of Object.keys(h.forward || {}).concat(Object.keys(h.reverse || {}))) {
+      const m = r.nodeLookup[k];
+      if (!m || m.x == null) continue;
+      const [mx, my, mr] = at(m), pk = wave(0.35);   // the ripple reaches the linked notes a beat later
+      ctx.strokeStyle = rgba(acc, 0.25 + 0.45 * pk);
+      ctx.beginPath(); ctx.arc(mx, my, Math.max(4 * dpr, mr * (1.3 + 0.3 * pk)), 0, 6.2832); ctx.stroke();
+    }
+    blob(x, y, Math.max(18 * dpr, nr * 4.5), acc, 0.3 + 0.3 * p0);
+    ctx.strokeStyle = rgba(acc, 0.6 + 0.4 * p0);
+    ctx.lineWidth = 2 * dpr;
+    ctx.beginPath(); ctx.arc(x, y, Math.max(5 * dpr, nr * (1.5 + 0.5 * p0)), 0, 6.2832); ctx.stroke();
+    return !reduced;
+  };
   const drawTrails = (reduced) => {
     if (!trails.length && !hoverHot.size && !veinHot.size) return false;
     const now = performance.now(), dpr = devicePixelRatio, S = r.scale, X = (p) => p[0] * S + r.panX, Y = (p) => p[1] * S + r.panY;
@@ -14983,8 +15941,21 @@ function aeGlAttach(view, ctl) {
     if (!(r.width > 0 && r.height > 0) || !(s > 0)) return null;
     return { s: +s.toPrecision(5), x: Math.round(((r.width * d) / 2 - r.panX) / r.scale), y: Math.round(((r.height * d) / 2 - r.panY) / r.scale), f: r.highlightNode ? r.highlightNode.id : null };
   };
-  let seenHanger = r.hanger, lastView = null, pendingView = null, pendingFocus = null, viewSigSaved = "", wasShown = false;
+  let seenHanger = r.hanger, lastView = null, pendingView = null, pendingFocus = null, viewSigSaved = "", wasShown = false, narrowUntil = 0;
+  // A narrow pane (the sidebar) fitting the whole strand shrinks every note to a dot (b1u 2026-12-05). It opens
+  // fitted to the strand's width instead, centred on Main; scroll along the strand. A saved view zoomed in closer wins.
+  const narrowView = () => {
+    if (!(r.width > 0) || r.width >= 480) return null;
+    const xs = r.nodes.map((n) => n.x).filter(Number.isFinite).sort((p, q) => p - q);
+    if (xs.length < 20) return null;
+    const lo = xs[Math.floor(xs.length * 0.03)], hi = xs[Math.floor(xs.length * 0.97)];
+    const main = r.nodeLookup["Main.md"];
+    return { s: (r.width * devicePixelRatio * 0.86) / Math.max(50, hi - lo), x: Math.round((lo + hi) / 2), y: Math.round(main && Number.isFinite(main.y) ? main.y : 0), f: null };
+  };
   const applyView = (st) => {
+    const nv = narrowView();
+    if (nv && (!st || !(Number(st.s) > nv.s))) st = nv;
+    if (!st) return;
     const d = devicePixelRatio, s = Math.min(8, Math.max(1 / 128, Number(st.s) || 1));
     r.targetScale = s; r.setScale(s); r.zoomCenterX = r.zoomCenterY = 0;
     r.setPan((r.width * d) / 2 - (Number(st.x) || 0) * s, (r.height * d) / 2 - (Number(st.y) || 0) * s);
@@ -14995,7 +15966,9 @@ function aeGlAttach(view, ctl) {
     if (r.hanger !== seenHanger) { if (seenHanger && lastView) pendingView = lastView; seenHanger = r.hanger; }   // the frame reloaded
     if (!(r.width > 0 && r.height > 0)) { if (wasShown) { wasShown = false; ctl.flushViews(); } return; }
     wasShown = true;
-    if (pendingView) { const st = pendingView; pendingView = null; applyView(st); return; }
+    if (pendingView) { const st = pendingView; pendingView = null; applyView(st.narrow ? null : st); return; }
+    if (narrowUntil && performance.now() < narrowUntil) { const nv = narrowView(); if (nv && (r.targetScale || r.scale) < nv.s * 0.98) { applyView(null); return; } }
+    else narrowUntil = 0;
     if (pendingFocus) {
       const n = r.nodeLookup[pendingFocus.id];
       // Obsidian keeps a highlight while the pointer is outside the pane, and clears it when the pointer moves.
@@ -15028,6 +16001,28 @@ function aeGlAttach(view, ctl) {
   Object.assign(hypCanvas.style, { position: "absolute", pointerEvents: "none", zIndex: 1, left: "0", top: "0", width: "0", height: "0" });
   host.appendChild(hypCanvas);
   const hctx = hypCanvas.getContext("2d");
+  // Routed suggestions (b1u 2026-12-01: they "should follow the helix/veins"): each pair's curve in graph units,
+  // kept until the places or the suggestions change; a redraw only maps them to the screen.
+  let hypRoutes = new Map(), hypRoutesKey = "";
+  const hypRoute = (a, b) => {
+    const k = (ctl.layoutVer || 0) + "|" + ctl.hypVer + "|" + (org ? 1 : 0);
+    if (k !== hypRoutesKey) { hypRoutesKey = k; hypRoutes = new Map(); }
+    const id = a + "\n" + b;
+    if (!hypRoutes.has(id)) {
+      let line = null;
+      try { line = org && org.bundleLine ? org.bundleLine(a, b) : null; } catch (e) { line = null; }
+      let v = null;
+      if (line && line.length > 1) {
+        // Flat x, y pairs and their box (graph units): a redraw skips a route off screen before touching its points.
+        const xy = new Float64Array(line.length * 2);
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        line.forEach(([x, y], i) => { xy[i * 2] = x; xy[i * 2 + 1] = y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; });
+        v = { xy, x0, y0, x1, y1, line };
+      }
+      hypRoutes.set(id, v);
+    }
+    return hypRoutes.get(id);
+  };
   let hypKey = "", hypSegs = [], hypHot = null, card = null, cardFor = "", cardHideT = 0, downAt = null, busyUntil = 0, viewSig = "";
   const hypPlace = () => {
     const hb = host.getBoundingClientRect(), fb = frame.getBoundingClientRect(), dpr = devicePixelRatio;
@@ -15062,7 +16057,75 @@ function aeGlAttach(view, ctl) {
     if (!live.length) return;
     const dpr = devicePixelRatio, rgb = aeGlCss("--interactive-accent", "#7f6df2") || [127, 109, 242], hl = r.highlightNode ? r.highlightNode.id : null;
     hctx.lineCap = "round";
+    const hypBuckets = new Map();
+    // Far out (the whole molecule in view) resting suggestions would only haze the trunk: they appear as you zoom in;
+    // the hovered note's and a clicked one still show.
+    const farOut = r.scale / dpr < 0.03;
+    const mg = 20 * dpr, VW = hypCanvas.width, VH = hypCanvas.height;
+    // The view in graph units (with the margin), to skip whole routes.
+    const gvx0 = (-mg - r.panX) / r.scale, gvx1 = (VW + mg - r.panX) / r.scale, gvy0 = (-mg - r.panY) / r.scale, gvy1 = (VH + mg - r.panY) / r.scale;
+    const outCode = (q) => (q[0] < -mg ? 1 : 0) | (q[0] > VW + mg ? 2 : 0) | (q[1] < -mg ? 4 : 0) | (q[1] > VH + mg ? 8 : 0);
+    const Pd = ctl.layoutPositions(), Dn = Pd && Pd.dna, nbands = Dn && Array.isArray(Dn.bands) && Dn.bands.length ? Dn.bands.length : 7;
+    const reach = (Dn ? (1.1 * Math.abs(Number(Dn.y1) - Number(Dn.y0))) / nbands : 5000) * r.scale;
     for (const [p, na, nb] of live) {
+      const R = hypRoute(p.a, p.b), line = R ? R.line : null;
+      if (R && (R.x1 < gvx0 || R.x0 > gvx1 || R.y1 < gvy0 || R.y0 > gvy1)) continue;
+      if (line && farOut && !(hypHot && hypHot[0] === p.a && hypHot[1] === p.b) && hl !== p.a && hl !== p.b) continue;
+      if (line) {
+        // Along the route: dashed, under the real links; near a hovered note it lights from that note and fades
+        // along the path, as the real links do.
+        // Screen points at least 3 px apart: a whole-molecule view would otherwise stroke ~100k tiny dashes.
+        let pts = [];
+        const xy = R.xy, sc = r.scale, px0 = r.panX, py0 = r.panY, gap = 3 * dpr;
+        let lX = NaN, lY = NaN;
+        for (let i = 0; i < xy.length; i += 2) {
+          const X = xy[i] * sc + px0, Y = xy[i + 1] * sc + py0;
+          if (!(Math.abs(X - lX) + Math.abs(Y - lY) < gap)) { pts.push([X, Y]); lX = X; lY = Y; }
+        }
+        const end = [xy[xy.length - 2] * sc + px0, xy[xy.length - 1] * sc + py0];
+        if (pts.length < 2 || pts[pts.length - 1][0] !== end[0] || pts[pts.length - 1][1] !== end[1]) pts.push(end);
+        let xs = Infinity, ys = Infinity, xe = -Infinity, ye = -Infinity;
+        for (const [x, y] of pts) { xs = Math.min(xs, x); ys = Math.min(ys, y); xe = Math.max(xe, x); ye = Math.max(ye, y); }
+        if (xe < 0 || ye < 0 || xs > hypCanvas.width || ys > hypCanvas.height) continue;
+        const ra = na.getSize() * r.nodeScale * r.scale * 1.2, rb = nb.getSize() * r.nodeScale * r.scale * 1.2;
+        const trim = (P, rr) => { while (P.length > 2 && Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]) < rr) P.shift(); const [a0, a1] = P, L = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]); if (L > rr) P[0] = [a0[0] + ((a1[0] - a0[0]) * rr) / L, a0[1] + ((a1[1] - a0[1]) * rr) / L]; };
+        trim(pts, ra); pts.reverse(); trim(pts, rb); pts.reverse();
+        if (pts.length < 2) continue;
+        const hot = hypHot && hypHot[0] === p.a && hypHot[1] === p.b, nearB = hl === p.b, near = hl === p.a || nearB;
+        const s01 = Math.max(0, Math.min(1, (p.score - 0.4) / 0.35)), rest = 0.05 + 0.15 * s01;
+        // Only the stretches on screen are stroked and hit-tested (a long route mostly runs off it).
+        const shown = new Uint8Array(pts.length);
+        for (let i = 1; i < pts.length; i++) {
+          if ((outCode(pts[i - 1]) & outCode(pts[i])) !== 0) continue;
+          shown[i] = 1;
+          hypSegs.push([pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], p]);
+        }
+        if (!hot && !near) {
+          // At rest: into one path per strength, stroked once below (hundreds of routes, one stroke each).
+          const k = Math.round(rest * 50) / 50;
+          let path = hypBuckets.get(k);
+          if (!path) hypBuckets.set(k, (path = new Path2D()));
+          for (let i = 1; i < pts.length; i++) {
+            if (!shown[i]) continue;
+            if (!shown[i - 1]) path.moveTo(pts[i - 1][0], pts[i - 1][1]);
+            path.lineTo(pts[i][0], pts[i][1]);
+          }
+          continue;
+        }
+        hctx.lineWidth = (hot ? 1.6 : 1) * dpr;
+        hctx.setLineDash([3 * dpr, 4 * dpr]);
+        const seq = nearB ? pts.slice().reverse() : pts;
+        let d = 0;
+        for (let i = 1; i < seq.length; i++) {
+          const seg = Math.hypot(seq[i][0] - seq[i - 1][0], seq[i][1] - seq[i - 1][1]);
+          const a = hot ? 0.9 : rest + (near ? 0.3 * Math.max(0, 1 - (d + seg / 2) / reach) : 0);
+          d += seg;
+          if (!shown[nearB ? seq.length - i : i]) continue;
+          hctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a.toFixed(3)})`;
+          hctx.beginPath(); hctx.moveTo(seq[i - 1][0], seq[i - 1][1]); hctx.lineTo(seq[i][0], seq[i][1]); hctx.stroke();
+        }
+        continue;
+      }
       let x1 = na.x * r.scale + r.panX, y1 = na.y * r.scale + r.panY, x2 = nb.x * r.scale + r.panX, y2 = nb.y * r.scale + r.panY;
       const len = Math.hypot(x2 - x1, y2 - y1);
       if (len < 2 * dpr) continue;
@@ -15080,6 +16143,11 @@ function aeGlAttach(view, ctl) {
       hctx.setLineDash([3 * dpr, 4 * dpr]);
       hctx.beginPath(); hctx.moveTo(x1, y1); hctx.lineTo(x2, y2); hctx.stroke();
       hypSegs.push([x1, y1, x2, y2, p]);
+    }
+    if (hypBuckets.size) {
+      hctx.lineWidth = dpr;
+      hctx.setLineDash([3 * dpr, 4 * dpr]);
+      for (const [a, path] of hypBuckets) { hctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a.toFixed(3)})`; hctx.stroke(path); }
     }
     hctx.setLineDash([]);
   };
@@ -15252,8 +16320,10 @@ function aeGlAttach(view, ctl) {
   // A freshly built graph (pan still in the middle, nobody has touched it) takes the saved view; a graph that was
   // only hidden and shown again, or already moved, keeps what it has.
   {
-    const st = ctl.savedView(paneId());
-    if (st && centred()) { if (r.width > 0 && r.height > 0) applyView(st); else pendingView = st; }
+    const st = ctl.savedView(paneId()) || { narrow: true };
+    if (centred()) { if (r.width > 0 && r.height > 0) applyView(st.narrow ? null : st); else pendingView = st; }
+    // Obsidian animates to its own stored zoom just after a build; hold the narrow fit through that.
+    narrowUntil = performance.now() + 2000;
   }
   computeHubs();
   // Decode any icon the session warm-up missed at the starting size, so a dot never waits a pass for its texture.
@@ -15262,8 +16332,8 @@ function aeGlAttach(view, ctl) {
     for (const name of new Set(r.nodes.map(resolveIcon))) if (name && !texReady.has(name + "@" + T)) iconTex(name, T);
   }
   sweep();
-  return { view, renderer: r, touch, trail, trails: () => trails.length, homes: () => homes.size, litVeins: () => veinHot.size, detach, sweep, stats, effects, overlay, failed, tAttach, hypLines: () => hypSegs.length, redrawHyp: () => drawHyp(true), hubs: () => hubs.size, shown: () => lastShown,
-    pinned: () => (org ? org.pinned() : 0), orgPosts: () => (org ? org.posts() : 0), veins: () => (org ? org.veins() : []), get attached() { return !dead; } };
+  return { view, renderer: r, touch, trail, trails: () => trails.length, homes: () => homes.size, litVeins: () => veinHot.size, detach, sweep, stats, effects, overlay, failed, tAttach, hypLines: () => hypSegs.length, hypRoute: (a, b) => hypRoute(a, b), redrawHyp: () => drawHyp(true), hubs: () => hubs.size, shown: () => lastShown,
+    pinned: () => (org ? org.pinned() : 0), orgPosts: () => (org ? org.posts() : 0), bundles: () => (org && org.bundles ? org.bundles() : null), veins: () => (org ? org.veins() : []), get attached() { return !dead; } };
 }
 
 class AeGraphLiving {
@@ -15326,7 +16396,7 @@ class AeGraphLiving {
       iconMode: ["all", "hubs", "off"].includes(S.graphIconMode) ? S.graphIconMode : "all", iconPx: Number(S.graphIconPx) || 7,
       iconSize: Number(S.graphIconSize) || 9,
       // Each icon is two sprites. The cap is only a performance guard: on a slow device or the phone at most
-      // graphIconCap (never over 120; about +1 ms a frame here, ~6x that on a low-end laptop); elsewhere every note in view.
+      // graphIconCap (never over 120; about +1 ms a frame here, ~6x that on zephyr); elsewhere every note in view.
       iconCap: (slow && S.graphSlowGuard !== false) || mobile ? Math.max(1, Math.min(Number(S.graphIconCap) || 120, 120)) : Infinity,
       glow: mobile || (slow && S.graphSlowGuard !== false) ? "off" : (["off", "hubs", "all"].includes(S.graphGlow) ? S.graphGlow : "hubs"),
       hubPct: Number(S.graphHubPct) || 5,
@@ -15352,6 +16422,18 @@ class AeGraphLiving {
       new Notice(want === "helix" ? "Graph: helix. Cortex redraws the places within about 20 s." : "Graph: vertebrate. Cortex redraws the places within about 20 s.");
     } catch (e) { console.error("[ÆL] graph shape not saved:", e); new Notice("Graph shape not saved: layout.json unreadable"); }
     return want;
+  }
+  // The helix's order by meaning holds until asked (b1u 2026-12-01): bumping dna.resort makes Cortex sort it again.
+  async resortByMeaning() {
+    try {
+      const data = JSON.parse(await this.app.vault.adapter.read(AE_GL_LAYOUT_PATH));
+      const d = data.dna && typeof data.dna === "object" ? data.dna : (data.dna = {});
+      d.resort = (Number(d.resort) || 0) + 1;
+      await this.app.vault.adapter.write(AE_GL_LAYOUT_PATH, JSON.stringify(data, null, 2) + "\n");
+      this.layout = data; this.layoutVer++;
+      new Notice(data.shape === "helix" ? "Graph: re-sorting by meaning. Cortex redraws the places within about 20 s."
+        : "Graph: re-sort saved; it applies to the helix shape.");
+    } catch (e) { console.error("[ÆL] graph re-sort not saved:", e); new Notice("Graph re-sort not saved: layout.json unreadable"); }
   }
   // Whether an organism detaching from this graph should leave its pins in the worker (see its detach()).
   keepPins(view, r) {
@@ -15783,6 +16865,8 @@ class AeGraphLiving {
   // layout.json veins.smallLinks: how strong Obsidian's own link lines stay in a small pane (0.55 by default).
   // layout.json veins.links: how strong Obsidian's own link lines stay under the organism's veins (0.45 by default).
   layoutLinks() {
+    const lk = this.layoutData() && this.layout.links;
+    if (!lk || typeof lk !== "object" || lk.bundle !== false) return 0;   // links.bundle on by default
     const v = this.layoutData() && this.layout.veins, x = v && typeof v === "object" ? Number(v.links) : NaN;
     return Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0.45;
   }
@@ -15814,7 +16898,7 @@ class AeGraphLiving {
       let tagged = 0, icons = 0, visibleIcons = 0;
       for (const n of r.nodes) if (n.circle && n.circle[AE_GL_TAG]) { tagged++; if (n.circle[AE_GL_TAG].icon) { icons++; if (n.circle[AE_GL_TAG].icon.visible) visibleIcons++; } }
       out.views.push({ type: h.view.getViewType(), scale: +r.scale.toFixed(4), nodes: r.nodes.length, tagged, icons, visibleIcons, hubs: h.hubs(), effects: h.effects.size,
-        pinned: h.pinned(), organismPosts: h.orgPosts ? h.orgPosts() : 0, veins: h.veins().length, trails: h.trails(), homes: h.homes(), litVeins: h.litVeins(),
+        pinned: h.pinned(), organismPosts: h.orgPosts ? h.orgPosts() : 0, bundles: h.bundles ? h.bundles() : null, veins: h.veins().length, trails: h.trails(), homes: h.homes(), litVeins: h.litVeins(),
         overlayMsPerFrame: +(h.stats.drawMs / Math.max(1, h.stats.frames)).toFixed(3), sweepMsPerPass: +(h.stats.sweepMs / Math.max(1, h.stats.sweeps)).toFixed(3),
         firstSweepAt: h.stats.firstSweepAt != null ? Math.round(h.stats.firstSweepAt) : null, firstSweepMs: h.stats.firstSweepMs != null ? +h.stats.firstSweepMs.toFixed(2) : null });
     }
@@ -15919,9 +17003,41 @@ class AetherLoaderPlugin extends Plugin {
         JSON.stringify(t, null, 1)).catch(() => {});
     }, 1500));
     this.addCommand({ id: "replay-startup-animation", name: "Replay startup animation", callback: () => aeBootSplash(this, { force: true }) });
+    this.app.workspace.onLayoutReady(() => {
+      const t = setTimeout(() => aeUpdateCheck(this).catch((e) => console.warn("[ÆL] update check:", e)), 30000);
+      const iv = setInterval(() => aeUpdateCheck(this).catch((e) => console.warn("[ÆL] update check:", e)), 6 * 3600 * 1000);
+      this.register(() => { clearTimeout(t); clearInterval(iv); });
+      // A fresh Æther vault (one with a version) gets the graph under the file list on its first open, once
+      // (b1u 2026-12-05: "graph view is also absent on start"). Closing it later is respected.
+      aeBuildInfo(this.app).then(async (b) => {
+        if (!b || !b.version || this.settings.startGraphPlaced) return;
+        try {
+          if (!this.app.workspace.getLeavesOfType("graph").length) {
+            const leaf = this.app.workspace.getLeftLeaf(true);
+            if (leaf) await leaf.setViewState({ type: "graph", active: false });
+          }
+          this.settings.startGraphPlaced = true;
+          await this.saveSettings("none");
+        } catch (e) { console.warn("[ÆL] start graph:", e); }
+      });
+    });
+    this.addCommand({ id: "update-check", name: "Check for Æther updates", callback: async () => {
+      const r = await aeUpdateCheck(this, true);
+      if (r.state === "available") aeUpdateApply(this, r.rel);
+      else new Notice(r.state === "none" ? "This vault has no Æther version, so it isn't updated." : r.state === "error" ? "Update check failed: " + r.error : `Æther ${r.have} is up to date.`);
+    } });
+    this.addCommand({ id: "tutorial-start", name: "Tutorial: start", callback: async () => {
+      if (AETHER_RT.tutOn) return;
+      this.settings.tutorial = { done: {}, skipped: {}, dismissed: false };
+      await this.saveSettings("none");
+      aeTutorialRun(this);
+    } });
     this.addCommand({ id: "graph-shape-toggle", name: "Graph: switch shape (vertebrate / helix)", callback: async () => {
       const g = this.graphLiving, cur = g && g.layout && g.layout.shape === "helix" ? "helix" : "vertebrate";
       if (g) await g.setShape(cur === "helix" ? "vertebrate" : "helix");
+    } });
+    this.addCommand({ id: "graph-resort-meaning", name: "Graph: re-sort by meaning", callback: async () => {
+      if (this.graphLiving) await this.graphLiving.resortByMeaning();
     } });
     const aeNewTab = () => { try { aeNewTabInject(this); } catch (e) { console.error("[ÆL] new-tab screen failed:", e); } };
     this.registerEvent(this.app.workspace.on("layout-change", aeNewTab));
@@ -16765,7 +17881,7 @@ body.ae-reduce-motion .ae-wx-back{opacity:.35}
 `;
 
 class AetherLoaderSettingTab extends PluginSettingTab {
-  constructor(app, plugin) { super(app, plugin); this.plugin = plugin; this.openSecs = null; }
+  constructor(app, plugin) { super(app, plugin); this.plugin = plugin; this.scrollAt = 0; }
 
   // Sections are folds: the everyday ones start open, the rest folded; what you open stays open while the pane is.
   display() {
@@ -16782,22 +17898,33 @@ class AetherLoaderSettingTab extends PluginSettingTab {
     const slug = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
     const RAW_OPTS = new Set(["locale", "currency", "calHourStart", "calHourEnd", "windowVibrancy", "a11yCvd"]);
     containerEl.createEl("p", {
-      text: L("set.intro", "Everyday settings first; the rest are folded below. Every value lives in this plugin's data.json and applies at once unless its note says otherwise."),
+      text: L("set.intro", "Open a section to change it; the sections you open stay open. Every value lives in this plugin's data.json and applies at once unless its note says otherwise."),
       cls: "setting-item-description",
     });
-    if (!this.openSecs) this.openSecs = new Set(["look", "a11y", "main"]);
-
+    // Folds (b1u liked them; 2026-12-05 the flat page was tried and reverted). All start closed; the ones you open
+    // stay open across sessions (settings.setOpenSecs), and the pane reopens where you left it.
+    const openSecs = new Set(Array.isArray(S.setOpenSecs) ? S.setOpenSecs : []);
     let box = containerEl;
     const section = (id, name, desc) => {
       const d = containerEl.createEl("details", { cls: "ae-set-sec" });
-      d.open = this.openSecs.has(id);
-      d.addEventListener("toggle", () => { if (d.open) this.openSecs.add(id); else this.openSecs.delete(id); });
+      d.open = openSecs.has(id);
+      d.addEventListener("toggle", () => {
+        if (d.open) openSecs.add(id); else openSecs.delete(id);
+        S.setOpenSecs = [...openSecs];
+        P.saveSettings("none");
+      });
       const sum = d.createEl("summary");
       sum.createSpan({ cls: "ae-set-name", text: L(`set.sec.${id}`, name) });
       if (desc) sum.createSpan({ cls: "ae-set-desc", text: L(`set.sec.${id}.desc`, desc) });
       box = d.createDiv({ cls: "ae-set-body" });
       return box;
     };
+    const keepScroll = this.scrollAt || 0;
+    if (!this._scrollHooked) {
+      this._scrollHooked = true;
+      containerEl.addEventListener("scroll", () => { this.scrollAt = containerEl.scrollTop; }, { passive: true });
+    }
+    requestAnimationFrame(() => { if (keepScroll) containerEl.scrollTop = keepScroll; });
     // scope: which open surfaces re-render after the change (see saveSettings).
     const set = async (key, value, scope = "none") => { S[key] = value; await P.saveSettings(scope); };
     const row = (name, desc, key) => { const k = key ? `set.${key}` : `set.row.${slug(name)}`; return new Setting(box).setName(L(k, name)).setDesc(L(k + ".desc", desc) || ""); };
@@ -17072,6 +18199,8 @@ class AetherLoaderSettingTab extends PluginSettingTab {
 
     // ── Startup and new tab ──
     section("boot", "Startup and new tab", "The Æ lens");
+    row("Tutorial", "Five short steps on the essentials: capture, today, types, privacy and the graph. Starts over from the first.", "tutorialRestart")
+      .addButton((b) => b.setButtonText(btn("Start the tutorial")).onClick(() => { this.app.setting?.close(); this.app.commands.executeCommandById("global-loader:tutorial-start"); }));
     toggle("bootAnimation", "Startup animation", "Plays while the workspace loads; any click or key skips it. Off under reduced motion.");
     toggle("lensNewTab", "New-tab screen", "The lens and quick actions on an empty tab.", "none", () => AETHER_RT.refreshNewTab?.());
     toggle("lensSwapTones", "Swap the two tones", "Which accent is the hot inner light and which the cool outer one.", "none", () => { for (const l of AE_LENS.live) l.retheme(); });
@@ -17149,6 +18278,20 @@ class AetherLoaderSettingTab extends PluginSettingTab {
 
     // ── Advanced ──
     section("adv", "Advanced", "Shipped defaults, performance, debug");
+    {
+      const v = row("Version", "", "aeVersion");
+      v.setDesc("…");
+      // Braces: a Setting is a thenable (see Choose wallpaper); returning it from then() loops forever and froze Settings.
+      aeBuildInfo(this.app).then((b) => { v.setDesc(b && b.version ? `Æther ${b.version}${b.built ? ", built " + b.built : ""}${b.updated ? ", updated " + b.updated : ""}` : "Personal vault: no Æther version, so updates are off."); });
+      v.addButton((b) => b.setButtonText(btn("Check now")).onClick(async () => {
+        b.setDisabled(true);
+        const r = await aeUpdateCheck(this.plugin, true);
+        b.setDisabled(false);
+        if (r.state === "available") { v.setDesc(`Æther ${r.rel.tag_name} is available.`); aeUpdateApply(this.plugin, r.rel); }
+        else v.setDesc(r.state === "none" ? "Personal vault: no Æther version, so updates are off." : r.state === "error" ? "Check failed: " + r.error : `Æther ${r.have} is up to date.`);
+      }));
+    }
+    toggle("updateCheck", "Check for updates daily", "Asks GitHub once a day whether a newer Æther release exists, and offers it. Updating replaces only Æther's own plugin files and snippets, each backed up first; never notes or settings.");
     const relaunch = () => setTimeout(async () => { await P.app.plugins.disablePlugin(P.manifest.id); await P.app.plugins.enablePlugin(P.manifest.id); }, 50);
     row(P._preview ? "Previewing shipped defaults" : "Preview shipped defaults",
       P._preview ? "Running on what a new user gets. Your settings are kept; changes now are not saved." : "See every setting at its shipped default. Yours come back when the preview ends.")

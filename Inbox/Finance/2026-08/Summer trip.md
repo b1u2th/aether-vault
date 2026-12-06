@@ -9,7 +9,7 @@ done: 2026-08-01
 kind: expense
 amount: 940
 category: travel
-id: 20260801-262816
+id: 20260801-0b423d
 cssclasses:
   - toolbar
 toolbar:
