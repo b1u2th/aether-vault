@@ -33,7 +33,7 @@ Step-by-step, with what you should see at each point: [QUICKSTART.md](QUICKSTART
 ## What it does not do
 
 - No account, no server, no telemetry.
-- Network use is limited to fetching public data for features you use: map tiles and weather once you set a location (map fetching asks first), and a daily exchange rate only while a note uses a second currency (it sends only your primary currency; *Convert other currencies* turns it off). Library notes link out to Open Library, IMDb and the like; nothing is fetched until you click.
+- Network use is limited to fetching public data for features you use: map tiles and weather once you set a location (map fetching asks first), and a daily exchange rate only while a note uses a second currency (it sends only your primary currency; *Convert other currencies* turns it off). Library notes link out to Open Library, IMDb and the like; nothing is fetched until you click. An update check asks this repository's GitHub releases for a newer version about once a day; it sends nothing about you, and *Settings → Æther Loader → Advanced → Check for updates daily* turns it off.
 - The memory layer (**Cortex**: a local index that assistants query, suggested links, vault import) is a separate project and is not in this release. The parts of the vault that use it say "needs Cortex (coming later)" and stay quiet without it.
 
 ## Layout
