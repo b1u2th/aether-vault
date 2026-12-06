@@ -5140,6 +5140,13 @@ async function aeLibraryRender(el, plugin, src = "") {
     const b = seg.createEl("button", { text: l, attr: { type: "button", "aria-pressed": String(S.view === k) } });
     b.addEventListener("click", () => { S.view = k; save(); redraw(); });
   }
+  // Clear filters (b1u 2026-12-06): resets what narrows the list, keeps sort, grouping and view.
+  const filtered = () => !!(S.q.trim() || S.genres.length || (S.kind && S.kind !== "all") || (S.minRating && S.minRating !== "any")
+    || (S.style && S.style !== "any") || (S.decade && S.decade !== "any"));
+  const clearAll = () => { Object.assign(S, { q: "", genres: [], kind: "all", minRating: "any", style: "any", decade: "any" }); save(); redraw(); };
+  const clearBtn = (parent) => { const b = parent.createEl("button", { cls: "ae-lib-pick ae-lib-clear", attr: { type: "button", "aria-label": "Clear filters" } });
+    aeIconEl(b, "x", "ae-ico", true); b.createSpan({ cls: "ae-lib-pick-v", text: "Clear filters" }); b.addEventListener("click", clearAll); return b; };
+  if (filtered()) clearBtn(ctl);
 
   const chips = mk(P, "div", "ae-lib-chips");
   const chip = (label, n, on, fn) => { const b = chips.createEl("button", { cls: "ae-dash-tag ae-lib-chip" + (on ? " is-hot" : ""), attr: { type: "button", "aria-pressed": String(on) } }); b.setText(label); if (n != null) mk(b, "span", "ae-lib-n", n); b.addEventListener("click", () => { fn(); save(); redraw(); }); };
@@ -5165,7 +5172,7 @@ async function aeLibraryRender(el, plugin, src = "") {
   const sum = mk(P, "div", "ae-dash-meta ae-lib-sum");
   sum.createSpan({ text: `${items.length} shown` });
   if (S.view === "auto" && why) sum.createSpan({ text: `auto: ${view === "posters" ? "covers" : view}, ${why}` });
-  if (!items.length) { ui.empty(P, "Nothing matches. Clear a filter or the search."); return; }
+  if (!items.length) { ui.empty(P, "Nothing matches. Clear a filter or the search."); if (filtered()) clearBtn(mk(P, "div", "ae-lib-ctl")); return; }
 
   const groupOf = (i) => S.group === "kind" ? (K.kinds.find(([k]) => k === i.kind)?.[1] || "") : S.group === "genre" ? (i.genres[0] || "No genre")
     : S.group === "decade" ? (i.year ? Math.floor(i.year / 10) * 10 + "s" : "Undated") : S.group === "rating" ? (i.rating != null ? Math.floor(i.rating) + " stars and up" : "Unrated")
