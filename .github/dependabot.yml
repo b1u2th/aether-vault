@@ -1,0 +1,10 @@
+# The vault ships pre-built plugins, so the only dependencies GitHub can see here are the workflows' actions.
+# The 3D graph's libraries (three.js, d3-force-3d) are checked in its source project before each release.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "Actions"
