@@ -58,6 +58,6 @@ This vault is the centre of a small set of tools that share its look. The others
 
 ## Licence
 
-- **Code** (the Æther Loader and Æther 3D Graph plugins, the Glass theme, the CSS snippets, `System/Scripts`): MIT, see [LICENSE](LICENSE).
+- **Code** (the Æther Loader and Æther 3D Graph plugins, the Glass theme, the CSS snippets, `System/Scripts`): [PolyForm Noncommercial 1.0.0](LICENSE). Free to use, change and share for personal and noncommercial purposes; selling it, or using it commercially, needs permission. It's source-available, not open source by the OSI definition.
 - **Content** (notes, docs, templates, landing pages, Bases, the tutorial, example notes and their images): CC BY-NC 4.0, see [LICENSE-CONTENT](LICENSE-CONTENT).
 - Bundled community plugins, libraries and map data keep their own licences; both files list them.

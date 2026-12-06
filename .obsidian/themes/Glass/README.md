@@ -55,4 +55,4 @@ Glass has two accent colours: one for day and one for night.
 
 ## Credits and licence
 
-Made by b1u. Released under the [MIT License](LICENSE): use it, change it and share it, even commercially. Just keep the copyright notice.
+Made by b1u2th. Released under the [PolyForm Noncommercial License 1.0.0](LICENSE): use it, change it and share it for personal and noncommercial purposes. Selling it, or using it commercially, needs permission.
