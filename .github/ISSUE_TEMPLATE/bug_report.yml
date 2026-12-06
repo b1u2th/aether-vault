@@ -63,8 +63,8 @@ body:
   - type: textarea
     id: console
     attributes:
-      label: Console errors (optional)
-      description: "Desktop: Ctrl+Shift+I (Cmd+Option+I on a Mac) → Console. Paste any red lines. Check them for anything private first."
+      label: Diagnostics (optional, very helpful)
+      description: "Run the command **Copy diagnostics (for a bug report)** (Ctrl/Cmd+P), read what it shows, press Copy and paste it here. It holds versions, settings and recent errors, with note names and paths removed, and nothing is sent until you paste it."
       render: text
   - type: checkboxes
     id: checks

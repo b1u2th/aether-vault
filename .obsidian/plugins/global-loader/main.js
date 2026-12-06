@@ -2818,8 +2818,101 @@ const AE_UPD_PLUGINS = ["global-loader", "aether-graph-3d"];
 const AE_UPD_FILES = ["main.js", "manifest.json", "styles.css"];
 const AE_UPD_DAY = 24 * 3600 * 1000;
 
+// ── Diagnostics (b1u 2026-12-06): "Copy diagnostics" for bug reports ─────────────────────────────────────────────
+// Æther sends nothing anywhere. This gathers what a bug report needs (versions, device, which features are on,
+// recent warnings and errors), shows all of it, and copies it only when you press Copy. It never includes a note's
+// name or contents, a path, your location or a key: settings go in as on/off and a few named choices, and logged
+// lines are scrubbed of paths and names before they're kept.
+const AE_DIAG = { lines: [], max: 30, on: false };
+const AE_DIAG_ENUMS = ["graphLayout", "mapFetch", "topoEgress", "locale", "weatherUnits", "graphShape", "topoScale"];
+function aeDiagScrub(s, app) {
+  let t = String(s);
+  // Every real file and folder path, and every file name, longest first: names with spaces can't be caught by a
+  // pattern, so the vault's own list says what to hide.
+  try {
+    const names = new Set();
+    for (const f of app.vault.getAllLoadedFiles()) { if (!f.path || f.path === "/") continue; names.add(f.path); names.add(f.path.replace(/\//g, "\\")); if (f.name && f.name.length > 3) names.add(f.name); }
+    for (const n of [...names].sort((a, b) => b.length - a.length)) if (t.includes(n)) t = t.split(n).join(/\.[a-z0-9]+$/i.test(n) ? "<note>" : "<path>");
+  } catch (e) { /* fall through to the patterns */ }
+  try { const base = app.vault.adapter.getBasePath?.(); if (base) t = t.split(base).join("<vault>"); } catch (e) { /* mobile */ }
+  t = t.split(app.vault.getName()).join("<vault>");
+  t = t.replace(/[A-Za-z]:\Users\[^\\s"']+/g, "C:\Users\<user>").replace(/\/(home|Users)\/[^/\s"']+/g, "/$1/<user>");
+  t = t.replace(/[^\s"'()<>\[\]]*\/[^\s"'()<>\[\]]*\.(md|canvas|base|png|jpe?g|pdf|json)\b/gi, "<path>");
+  t = t.replace(/[^\s"'()<>\[\]\/]+\.md\b/g, "<note>");
+  t = t.replace(/(key|token|appid|secret|password)=([^&\s"']+)/gi, "$1=<hidden>");
+  return t.length > 300 ? t.slice(0, 300) + "…" : t;
+}
+function aeDiagCapture(app) {
+  if (AE_DIAG.on) return;
+  AE_DIAG.on = true;
+  for (const level of ["error", "warn"]) {
+    const orig = console[level].bind(console);
+    console[level] = (...a) => {
+      try {
+        const msg = a.map((x) => x instanceof Error ? x.message : typeof x === "string" ? x : (() => { try { return JSON.stringify(x); } catch (e) { return String(x); } })()).join(" ");
+        AE_DIAG.lines.push(`${new Date().toTimeString().slice(0, 8)} ${level}: ${msg.slice(0, 600)}`);   // scrubbed when the report is made
+        if (AE_DIAG.lines.length > AE_DIAG.max) AE_DIAG.lines.shift();
+      } catch (e) { /* never break logging */ }
+      return orig(...a);
+    };
+  }
+  window.addEventListener("error", (e) => { try { console.error("uncaught:", e.message); } catch (x) { /* ignore */ } });
+}
+async function aeDiagReport(plugin) {
+  const app = plugin.app, S = plugin.settings || {}, { Platform, apiVersion } = require("obsidian");
+  const build = await aeBuildInfo(app);
+  const obs = (navigator.userAgent.match(/obsidian\/([\d.]+)/i) || [])[1];
+  const device = Platform.isAndroidApp ? "Android" : Platform.isIosApp ? (Platform.isTablet ? "iPadOS" : "iOS") : Platform.isMacOS ? "macOS" : Platform.isWin ? "Windows" : Platform.isLinux ? "Linux" : "unknown";
+  const plugins = [...(app.plugins.enabledPlugins || [])].sort().map((id) => `${id} ${app.plugins.manifests[id]?.version || "?"}`);
+  const cfg = app.vault.config || {};
+  const snippets = (app.customCss?.enabledSnippets ? [...app.customCss.enabledSnippets] : []).sort();
+  const on = [], off = [], picks = [];
+  for (const [k, v] of Object.entries(S).sort(([a], [b]) => a.localeCompare(b))) {
+    if (typeof v === "boolean") (v ? on : off).push(k);
+    else if (AE_DIAG_ENUMS.includes(k) && typeof v === "string") picks.push(`${k}=${v}`);
+  }
+  const md = app.vault.getMarkdownFiles().length, all = app.vault.getFiles().length;
+  const out = [
+    "### Æther version", "", build?.version || "none (a personal vault, not a release)", "",
+    "### Obsidian version", "", (obs || "?") + (apiVersion ? ` (API ${apiVersion})` : ""), "",
+    "### Device", "", `${device}${Platform.isMobile ? ", phone or tablet" : ", desktop"} · screen ${screen.width}×${screen.height} @${window.devicePixelRatio || 1}x · ${navigator.hardwareConcurrency || "?"} cores`, "",
+    "### Diagnostics", "",
+    "```text",
+    `vault: ${md} notes, ${all} files · theme: ${cfg.cssTheme || "default"} · ${document.body.hasClass("theme-dark") ? "dark" : "light"} · language: ${(window.localStorage.getItem("language") || "en")}`,
+    `plugins: ${plugins.join(", ") || "none"}`,
+    `snippets: ${snippets.join(", ") || "none"}`,
+    `choices: ${picks.join(", ") || "-"}`,
+    `on: ${on.join(", ") || "-"}`,
+    `off: ${off.join(", ") || "-"}`,
+    `startup (ms): ${plugin.bootTrace ? Object.entries(plugin.bootTrace).map(([k, v]) => `${k} ${v}`).join(", ") : "-"}`,
+    "recent warnings and errors:",
+    ...(AE_DIAG.lines.length ? AE_DIAG.lines.map((l) => aeDiagScrub(l, app)) : ["(none since Obsidian opened)"]),
+    "```",
+  ];
+  return out.join("\n");
+}
+class AeDiagModal extends Modal {
+  constructor(plugin, text) { super(plugin.app); this.text = text; }
+  onOpen() {
+    const { contentEl } = this;
+    this.titleEl.setText("Diagnostics");
+    contentEl.createEl("p", { text: "Everything below, and nothing else. Nothing has been sent. Copy it, then paste it into the bug report form; read it first and delete anything you'd rather not share." });
+    const ta = contentEl.createEl("textarea", { attr: { readonly: "", rows: "16", spellcheck: "false" } });
+    ta.value = this.text;
+    Object.assign(ta.style, { width: "100%", fontFamily: "var(--font-monospace)", fontSize: "12px" });
+    const row = contentEl.createDiv({ cls: "modal-button-container" });
+    row.createEl("button", { text: "Close" }).addEventListener("click", () => this.close());
+    row.createEl("button", { cls: "mod-cta", text: "Copy" }).addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(this.text); new Notice("Diagnostics copied. Nothing was sent."); this.close(); }
+      catch (e) { ta.select(); new Notice("Couldn't copy automatically: the text is selected, copy it by hand."); }
+    });
+  }
+  onClose() { this.contentEl.empty(); }
+}
+
 async function aeBuildInfo(app) {
-  try { return JSON.parse(await app.vault.adapter.read(`${app.vault.configDir}/aether-build.json`)); } catch (e) { return null; }
+  const f = `${app.vault.configDir}/aether-build.json`;   // checked first: a missing file logs an error in Obsidian's console
+  try { return (await app.vault.adapter.exists(f)) ? JSON.parse(await app.vault.adapter.read(f)) : null; } catch (e) { return null; }
 }
 function aeVerCmp(a, b) {
   const p = (v) => String(v || "0").replace(/^v/i, "").split(/[.-]/).map((x) => parseInt(x, 10) || 0);
@@ -18494,6 +18587,10 @@ class AetherLoaderPlugin extends Plugin {
       aeTutorialRun(this);
     } });
     aeGraphPlacerInstall(this);
+    aeDiagCapture(this.app);
+    this.addCommand({ id: "copy-diagnostics", name: "Copy diagnostics (for a bug report)", callback: async () => {
+      try { new AeDiagModal(this, await aeDiagReport(this)).open(); } catch (e) { console.warn("[ÆL] diagnostics:", e); new Notice("Diagnostics failed: " + (e.message || e)); }
+    } });
     aeReadingPagesInstall(this);
     this.addCommand({ id: "graph-shape-toggle", name: "Graph: switch shape (vertebrate / helix)", callback: async () => {
       const g = this.graphLiving, cur = g && g.layout && g.layout.shape === "helix" ? "helix" : "vertebrate";
