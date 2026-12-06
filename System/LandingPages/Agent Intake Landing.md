@@ -23,9 +23,6 @@ folder: System/Agents/Intake
 group: moderation
 ```
 
-> [!INFO]-
-> b1u2th's intake (`System/Agents/Intake/`): captures, proposals and reports it files for review. Nothing here counts as the operator's Inbox until it is promoted. To promote: set `moderation: approved` (or `rejected`); Claude then moves approved notes to `Inbox/<target>` and rejected ones to `System/Archive/Agent Intake/`. Rules: `System/Docs/Inbox Filing Rules.md`.
-
 ### Waiting for review
 
 ```dataview

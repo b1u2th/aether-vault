@@ -15,8 +15,6 @@ toolbar:
 toolbar-mode: inbox # daily | inbox
 ---
 ---
-> [!INFO]-
-> This is a hub page that enumerates per-type landing pages and provides quick access.
 ```datacorejsx
 const { useState, useEffect, useMemo, useRef } = dc;
 

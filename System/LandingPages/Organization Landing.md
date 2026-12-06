@@ -40,7 +40,4 @@ go.onclick = create;
 input.addEventListener("keydown", (e) => { if (e.key === "Enter") create(); });
 ```
 
-> [!INFO]- About this page
-> Organizations (`type: organization`) in `Notes/Organizations`: employers, studios, bands, schools, anything a person's `work` links. Cortex's `tools/person_notes.py` writes one for each studio the Library links as a producer (`access: cloud`, `kind: studio`) and never touches it once you edit it. One you make here starts with blank access (local only). Its body shows the Library works and the people that link it.
-
 ![[Organizations.base#Organizations]]

@@ -22,7 +22,4 @@ toolbar-mode: inbox # daily | inbox
 type: capture
 ```
 
-> [!INFO]-
-> This landing page aggregates Quick Capture notes (type: capture) for Phase 1 routing.
-
 ![[Inbox by Type.base#Capture]]

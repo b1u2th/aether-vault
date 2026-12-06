@@ -22,10 +22,4 @@ toolbar-mode: inbox # daily | inbox
 type: journal
 ```
 
-> [!INFO]-
-> This landing page aggregates Journal notes (type: journal) for Phase 1 routing.
-
 ![[Inbox by Type.base#Journal]]
-
-> [!NOTE]- Notes:
-> This page serves as the per-type dashboard entry into the Journal queue.

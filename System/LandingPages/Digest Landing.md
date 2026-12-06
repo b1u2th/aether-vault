@@ -22,10 +22,4 @@ toolbar-mode: inbox # daily | inbox
 type: digest
 ```
 
-> [!INFO]-
-> This landing page aggregates Digest notes (type: digest) for Phase 1 routing.
-
 ![[Inbox by Type.base#Digest]]
-
-> [!NOTE]- Notes:
-> This page serves as the per-type dashboard entry into the Digest queue.

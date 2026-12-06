@@ -22,14 +22,8 @@ toolbar-mode: inbox
 type: task
 ```
 
-> [!INFO]-
-> This landing page aggregates Task notes (type: task) for Phase 1 routing.
-
 ![[Open Tasks.base#Open tasks]]
 
 ### Waiting on you
 
 ![[Open Tasks.base#Waiting on you]]
-
-> [!NOTE]- Notes:
-> This page serves as the per-type dashboard entry into the Task queue.

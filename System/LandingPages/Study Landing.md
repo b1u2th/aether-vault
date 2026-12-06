@@ -22,10 +22,4 @@ toolbar-mode: inbox # daily | inbox
 type: study
 ```
 
-> [!INFO]- 
-> This landing page aggregates Study notes (type: study) for Phase 1 routing.
-
 ![[Inbox by Type.base#Study]]
-
-> [!NOTE]- Notes:
-> This page serves as the per-type dashboard entry into the Study queue.

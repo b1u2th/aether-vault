@@ -22,10 +22,4 @@ toolbar-mode: inbox # daily | inbox
 type: signal
 ```
 
-> [!INFO]-
-> This landing page aggregates Signal notes (type: signal) for Phase 1 routing.
-
 ![[Inbox by Type.base#Signal]]
-
-> [!NOTE]- Notes:
-> This page serves as the per-type dashboard entry into the Signal queue.

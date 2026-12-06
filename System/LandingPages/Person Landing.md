@@ -53,9 +53,6 @@ go.onclick = create;
 input.addEventListener("keydown", (e) => { if (e.key === "Enter") create(); });
 ```
 
-> [!INFO]- About this page
-> People (`type: person`) in `Notes/People`, one note per person. **Public figures** are written by Cortex: `tools/person_notes.py` makes one for every director, actor, writer, author, creator, cinematographer and producer the Library names (`access: cloud`), and `tools/person_media.py` gives each a Wikidata photo (`cover`, credited under the photo) and a banner strip of their works' covers (`banner`). Once you edit one, Cortex never touches it again. **Contacts** are yours: a person with a `relation` (self, family, friend, colleague, acquaintance). Create one above with a relation chip; it starts with blank access, so it stays on this machine and no cloud model or web lookup ever sees it. Pick a contact's photo and banner yourself (`cover`, `banner`); if they have works in the Library, Cortex may leave a `<Name> Banner (suggested).jpg` in `Notes/People/Covers` for you to adopt. The fields are in [[Schema#People and contacts]].
-
 ## Contacts
 
 ![[People.base#Contacts]]

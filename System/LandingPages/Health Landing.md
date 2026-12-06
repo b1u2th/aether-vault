@@ -22,10 +22,4 @@ toolbar-mode: inbox # daily | inbox
 type: health
 ```
 
-> [!INFO]-
-> This landing page aggregates Health notes (type: health) for Phase 1 routing.
-
 ![[Inbox by Type.base#Health]]
-
-> [!NOTE]- Notes:
-> This page serves as the per-type dashboard entry into the Health/logging-related queue.
