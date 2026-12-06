@@ -1,7 +1,7 @@
 {
   "id": "global-loader",
   "name": "Æther Loader",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "minAppVersion": "1.4.0",
   "description": "Toolbar, splash screen, calendar, window tweaks, icon renderer, and note creation for the Æther vault.",
   "author": "b1u",
