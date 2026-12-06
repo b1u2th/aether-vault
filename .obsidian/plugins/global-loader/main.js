@@ -1640,7 +1640,7 @@ const AE_TAROT_CSS = `
 @keyframes ae-reel-land{0%{transform:translateY(-50%)}100%{transform:none}}
 /* The lever, 2.5D: a chrome socket, an arm that tips toward you in perspective, a lit ball. */
 .ae-lever{position:absolute;right:8px;bottom:5px;width:28px;height:50px;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;cursor:pointer;perspective:120px}
-.ae-fortune.is-docked .ae-lever{right:14px;bottom:2px;transform:scale(.72);transform-origin:50% 100%}
+.ae-fortune.is-docked .ae-lever{right:14px;bottom:1px;transform:scale(.56);transform-origin:50% 100%}   /* fits inside the 30 px strip; taller, its ball hid under the toolbar */
 .ae-lever-socket{position:absolute;left:3px;bottom:0;width:22px;height:12px;border-radius:50%;background:radial-gradient(ellipse at 50% 35%,#f4f4ff,#8a8a99 45%,#2a2436 75%);box-shadow:0 2px 4px #000,0 0 6px color-mix(in srgb,var(--n) 50%,transparent)}
 .ae-lever-arm{position:absolute;left:0;right:0;bottom:6px;height:44px;transform-origin:50% 100%;transform:rotateX(14deg);transition:transform .16s cubic-bezier(.5,0,.6,1);transform-style:preserve-3d}
 .ae-lever-stick{position:absolute;left:12px;bottom:0;width:4px;height:32px;border-radius:2px;background:linear-gradient(90deg,#5d5d6c,#fff 45%,#7a7a8a)}
@@ -2297,7 +2297,9 @@ function aeTarotRender(el, app, day, ctx) {
       const cv = wrapC.createEl("canvas", { cls: "ae-tarot-3d", attr: { width: "96", height: "150" } });
       wrapC.createDiv({ cls: "ae-tarot-plate", text: id === "eight" ? "8-BALL" : "FORTUNE COOKIE" });
       const pool = id === "eight" ? AE_EIGHTBALL : AE_COOKIE_POOL;
-      const text = play && got[id] ? pool[Math.floor(Math.random() * pool.length)] : id === "eight" ? f.eight : f.cookie;
+      // b1u 2026-12-06: the 8-ball and the cookie answer fresh on every pull (the tarot stays the day's card); the last
+      // answer is remembered, so reopening the note shows what you got.
+      const text = play ? pool[Math.floor(Math.random() * pool.length)] : typeof got[id] === "string" ? got[id] : id === "eight" ? f.eight : f.cookie;
       resultText[id] = text;
       const done = id === "eight" ? 3.2 : 2.8;
       stops[id] = AE3.play(cv, id === "eight" ? AE3.eightBall : AE3.cookie, play && !reduce ? 0 : done + 1, text);
@@ -2326,7 +2328,7 @@ function aeTarotRender(el, app, day, ctx) {
       setTimeout(() => { clearInterval(t); cell.removeClass("is-spin"); void cell.offsetWidth; cell.addClass("is-land"); reels[id].setText(resultText[id]); }, 700);
     } else reels[id].setText(resultText[id]);
     reels[id].parentElement.title = resultText[id];
-    if (!got[id]) { got[id] = 1; save(); }
+    if (id !== "tarot" && play) { got[id] = resultText[id]; save(); } else if (!got[id]) { got[id] = 1; save(); }
   }
   for (const [id] of ITEMS) if (got[id]) reveal(id, false);
   lever.onclick = () => {
