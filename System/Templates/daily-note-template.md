@@ -103,6 +103,4 @@ _%>
 
 ## Digest
 
-## Good fortunes
-
 ## Reflection

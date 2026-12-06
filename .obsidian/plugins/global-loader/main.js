@@ -1689,6 +1689,19 @@ const AE_TAROT_CSS = `
 .ae-tarot-card.is-3d img,.ae-tarot-card.is-3d::after{display:none}
 .ae-tarot-card.is-scene{cursor:default}
 .ae-fortune-over{position:absolute;left:6px;top:6px;width:calc(100% - 12px);pointer-events:none}
+.ae-flip{perspective:800px}
+.ae-flip-inner{position:relative;transform-style:preserve-3d;transition:transform .75s cubic-bezier(.3,1.25,.5,1)}
+.ae-flip.is-down .ae-flip-inner{transform:rotateY(180deg)}
+.ae-flip-front,.ae-flip-back{-webkit-backface-visibility:hidden;backface-visibility:hidden}
+.ae-flip-back{position:absolute;inset:0;transform:rotateY(180deg);padding:6px;border-radius:10px;background:#f4f1fb;box-shadow:0 0 0 1px color-mix(in srgb,var(--interactive-accent) 60%,transparent),0 0 22px color-mix(in srgb,var(--interactive-accent) 45%,transparent)}
+.ae-flip-back.is-art img{display:block;width:100%;height:100%;object-fit:cover;border-radius:5px;image-rendering:pixelated;image-rendering:crisp-edges}
+.ae-flip-back.is-art img.is-rev{transform:rotate(180deg)}
+.ae-flip-back.is-art::after{content:"";position:absolute;inset:6px;border-radius:5px;background:linear-gradient(160deg,var(--interactive-accent),#ff71ce 55%,#01cdfe);mix-blend-mode:color;opacity:.5;pointer-events:none}
+.ae-flip-back:not(.is-art)::before{content:"";position:absolute;inset:6px;border-radius:5px;background:repeating-linear-gradient(0deg,rgba(1,205,254,.22) 0 1px,transparent 1px 12px),repeating-linear-gradient(90deg,rgba(1,205,254,.22) 0 1px,transparent 1px 12px),linear-gradient(160deg,#2a1050,#0b0420 60%,#3a0f4a)}
+.ae-flip-sigil{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 2.6em/1 var(--font-monospace);color:#fff;text-shadow:0 0 6px #ff71ce,0 0 16px #ff71ce,0 0 28px var(--interactive-accent)}
+@media (prefers-reduced-motion:no-preference){.ae-flip{animation:ae-idle 7s ease-in-out infinite}.ae-fortune-slot.is-eight .ae-flip{animation-delay:-2.3s}.ae-fortune-slot.is-cookie .ae-flip{animation-delay:-4.6s}}
+@media (prefers-reduced-motion:reduce){.ae-flip-inner{transition:none}}
+@keyframes ae-idle{0%,88%,100%{transform:none}91%{transform:rotate(-2.5deg)}94%{transform:rotate(2deg)}97%{transform:rotate(-1deg)}}
 @media (max-width:520px){.ae-bandit-sign,.ae-reel-k{display:none}.ae-fortune-slot{width:100%}.ae-fortune-slot .ae-tarot-card{width:100%}}
 `;
 // ── Tarot in pseudo-3D (b1u 2026-12-05: "it really only has to resemble ps2/gamecube, heck, gameboy") ──
@@ -1696,6 +1709,12 @@ const AE_TAROT_CSS = `
 // prisms), flat-shaded on a 96-px canvas and scaled up with crisp pixels. Vertices snap to whole pixels, so the
 // model wobbles a little as it turns, as on a PS1. Faces are painted far to near; parts marked "glow" (stars,
 // halos, crowns) take the live accent. No engine and nothing fetched. Click the card to see the 1909 art.
+function aeNightT() {
+  try {
+    const p = aeGeoPinned() || AE_GEO.pos || aeGeoHome(), { sunrise, sunset } = getSolarTimes(p.lat, p.lng, new Date());
+    return clamp(getDayNightT(getNowHours(), sunrise, sunset), 0, 1);
+  } catch (e) { const h = new Date().getHours(); return h >= 19 || h < 6 ? 1 : 0; }
+}
 const AE3 = (() => {
   const mesh = (v = [], f = [], g = []) => ({ v, f, g });
   function lathe(profile, seg = 10, phase = 0, glow = 0) {
@@ -1908,14 +1927,39 @@ const AE3 = (() => {
     const sky = ctx.createLinearGradient(0, 0, 0, hz);
     sky.addColorStop(0, `rgb(${accent})`); sky.addColorStop(0.7, "#ff71ce"); sky.addColorStop(1, "#ffb3e6");
     ctx.fillStyle = sky; ctx.fillRect(0, 0, W, hz);
-    ctx.fillStyle = "#ffd36e";
-    for (let y = hz - 22; y < hz; y++) { const dy = hz - 4 - y, w = Math.sqrt(Math.max(0, 22 * 22 - dy * dy)); if (y > hz - 12 && y % 3 === 0) continue; ctx.fillRect(Math.round(W / 2 - w), y, Math.round(w * 2), 1); }
+    const nt = pose?.night ?? 0;
+    let nsky = null;
+    if (nt > 0) {
+      nsky = ctx.createLinearGradient(0, 0, 0, hz);
+      nsky.addColorStop(0, "#05031a"); nsky.addColorStop(0.6, "#1c0b44"); nsky.addColorStop(1, `rgb(${accent.map((c) => Math.round(c * 0.55))})`);
+      ctx.globalAlpha = nt; ctx.fillStyle = nsky; ctx.fillRect(0, 0, W, hz);
+      // Stars, twinkling (fixed places, seeded).
+      for (let i = 0; i < 22; i++) {
+        const sx = (i * 37.7) % W, sy = (i * 23.3) % (hz * 0.8), tw = 0.5 + 0.5 * Math.sin(t * (1.3 + (i % 5) * 0.4) + i);
+        ctx.globalAlpha = nt * (0.35 + 0.65 * tw); ctx.fillStyle = i % 4 ? "#e8e0ff" : "#ffd6f5"; ctx.fillRect(Math.round(sx), Math.round(sy), 1, 1);
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (nt < 1) {
+      ctx.globalAlpha = 1 - nt; ctx.fillStyle = "#ffd36e";
+      for (let y = hz - 22; y < hz; y++) { const dy = hz - 4 - y, w = Math.sqrt(Math.max(0, 22 * 22 - dy * dy)); if (y > hz - 12 && y % 3 === 0) continue; ctx.fillRect(Math.round(W / 2 - w), y, Math.round(w * 2), 1); }
+      ctx.globalAlpha = 1;
+    }
+    if (nt > 0) {
+      // A crescent: the moon, then the night sky laid over it a little off-centre.
+      const mx = W * 0.7, my = hz * 0.32, mr = 10;
+      ctx.globalAlpha = nt; ctx.fillStyle = "#efe8ff"; ctx.shadowColor = "#c9b8ff"; ctx.shadowBlur = 6;
+      ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+      ctx.fillStyle = nsky; ctx.beginPath(); ctx.arc(mx + 4.5, my - 2.5, mr * 0.9, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
     ctx.fillStyle = "#14002a"; ctx.fillRect(0, hz, W, H - hz);
-    ctx.fillStyle = "#01cdfe";
+    const gc = [1 + (255 - 1) * nt, 205 + (64 - 205) * nt, 254 + (200 - 254) * nt].map(Math.round), gcs = `rgb(${gc})`;
+    ctx.fillStyle = gcs;
     const scroll = (t * 0.35) % 1;
     for (let i = 0; i < 8; i++) { const u = (i + scroll) / 8, y = Math.round(hz + (H - hz) * u * u); ctx.fillRect(0, y, W, 1); }
     ctx.globalAlpha = 0.8;
-    for (let i = -6; i <= 6; i++) { ctx.beginPath(); ctx.moveTo(W / 2 + 0.5, hz); ctx.lineTo(W / 2 + i * 22, H); ctx.strokeStyle = "#01cdfe"; ctx.lineWidth = 1; ctx.stroke(); }
+    for (let i = -6; i <= 6; i++) { ctx.beginPath(); ctx.moveTo(W / 2 + 0.5, hz); ctx.lineTo(W / 2 + i * 22, H); ctx.strokeStyle = gcs; ctx.lineWidth = 1; ctx.stroke(); }
     ctx.globalAlpha = 1;
     // A halo behind the model (the 8-ball's glow), pulsing.
     if (pose?.halo) {
@@ -2035,7 +2079,8 @@ const AE3 = (() => {
   }
   // Mounts a turning model in `canvas`; runs at about 12 fps only while the card is on screen; one still frame when
   // motion is reduced. Returns a stop function.
-  function mount(canvas, card, readTex) {
+  function mount(canvas, card, readTex, opts = {}) {
+    let pose = { night: opts.reversed ? 1 : aeNightT() }, poseAt = Date.now();
     const W = canvas.width, H = canvas.height, ctx = canvas.getContext("2d", { willReadFrequently: true }), m = model(card);
     m.uv = m.v.map(([x, y, z]) => [Math.atan2(z, x) / (Math.PI * 2) + 0.5, Math.max(0, Math.min(1, 0.5 - y / 2.6))]);
     let tex = null;   // the card's marble art, baked onto the model once it loads
@@ -2047,7 +2092,7 @@ const AE3 = (() => {
         const c2 = document.createElement("canvas"); c2.width = bmp.width; c2.height = bmp.height;
         const x2 = c2.getContext("2d"); x2.drawImage(bmp, 0, 0);
         tex = { w: bmp.width, h: bmp.height, d: x2.getImageData(0, 0, bmp.width, bmp.height).data };
-        if (still) frame(ctx, W, H, m, 0.6, accent, tex);
+        if (still) frame(ctx, W, H, m, 0.6, accent, tex, pose);
       } catch (e) { console.warn("Æther tarot: texture", e); }
     })();
     const accent = rgbOf(getComputedStyle(document.body).getPropertyValue("--interactive-accent").trim());
@@ -2057,9 +2102,11 @@ const AE3 = (() => {
       if (!canvas.isConnected) return;
       raf = requestAnimationFrame(draw);
       if (!on || now - last < 80) return;
-      last = now; frame(ctx, W, H, m, (now - t0) / 1000, accent, tex);
+      last = now;
+      if (!opts.reversed && Date.now() - poseAt > 60000) { pose = { night: aeNightT() }; poseAt = Date.now(); }
+      frame(ctx, W, H, m, (now - t0) / 1000, accent, tex, pose);
     };
-    if (still) { frame(ctx, W, H, m, 0.6, accent, tex); return () => {}; }
+    if (still) { frame(ctx, W, H, m, 0.6, accent, tex, pose); return () => {}; }
     const io = new IntersectionObserver(([e]) => { on = e.isIntersecting; });
     io.observe(canvas);
     raf = requestAnimationFrame(draw);
@@ -2073,10 +2120,11 @@ const AE3 = (() => {
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     // Text printed in the scene (the 8-ball's answer) goes on a sharp overlay at 3x, laid exactly over the canvas,
     // so the scene keeps its PS1 pixels and the words stay readable.
+    const nightT = aeNightT();
     const K = 3, over = canvas.parentElement.createEl("canvas", { cls: "ae-fortune-over", attr: { width: String(W * K), height: String(H * K) } });
     const octx = over.getContext("2d");
     const draw1 = (t) => {
-      const { m, pose } = scene(t, say); frame(ctx, W, H, m, t, accent, null, pose);
+      const { m, pose } = scene(t, say); pose.night = nightT; frame(ctx, W, H, m, t, accent, null, pose);
       octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, W * K, H * K);
       if (pose?.window?.view) { octx.setTransform(K, 0, 0, K, 0, 0); drawAnswer(octx, pose.window.view); }
     };
@@ -2216,7 +2264,12 @@ function aeTarotRender(el, app, day, ctx) {
       if (!moved || dy < -36) open(false);
     };
   };
-  function open(on) { box.toggleClass("is-open", on); }
+  function open(on) {
+    box.toggleClass("is-open", on);
+    const flips = [...stage.querySelectorAll(".ae-flip")];
+    if (on) flips.forEach((fl, i) => { fl.addClass("is-down"); setTimeout(() => fl.removeClass("is-down"), 380 + i * 200); });
+    else flips.forEach((fl) => fl.addClass("is-down"));
+  }
   const resultText = { tarot: f.card.name + (f.reversed ? " ↺" : ""), eight: f.eight, cookie: f.cookie };
   const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   // Fills an item's slot. `play` runs the reveal from the start; otherwise it shows the finished state.
@@ -2224,17 +2277,20 @@ function aeTarotRender(el, app, day, ctx) {
     const s = slots[id];
     stops[id]?.(); s.empty(); s.addClass("is-shown");
     tiles[id].addClass("is-got");
+    // Tarot re-pulls draw a fresh card (the day's first stays the day's).
+    const F = id === "tarot" && play && got.tarot ? aeTarotDraw(day, String(Math.random())) : f;
+    if (id === "tarot") resultText.tarot = F.card.name + (F.reversed ? " ↺" : "");
     if (id === "tarot") {
       const c = s.createDiv({ cls: "ae-tarot-card is-3d", attr: { title: "Click to turn between the model and the 1909 art" } });
       const cv = c.createEl("canvas", { cls: "ae-tarot-3d", attr: { width: "96", height: "150" } });
-      c.createDiv({ cls: "ae-tarot-plate", text: f.card.name.toUpperCase() });
-      const img = c.createEl("img", { attr: { alt: f.card.name + (f.reversed ? ", reversed" : ""), draggable: "false", src: app.vault.adapter.getResourcePath(`System/Assets/tarot/${f.card.id}.png`) } });
-      c.toggleClass("is-rev", f.reversed);
+      c.createDiv({ cls: "ae-tarot-plate", text: F.card.name.toUpperCase() });
+      const img = c.createEl("img", { attr: { alt: F.card.name + (F.reversed ? ", reversed" : ""), draggable: "false", src: app.vault.adapter.getResourcePath(`System/Assets/tarot/${F.card.id}.png`) } });
+      c.toggleClass("is-rev", F.reversed);
       c.onclick = () => c.toggleClass("is-3d", !c.hasClass("is-3d"));
-      stops[id] = AE3.mount(cv, f.card, () => app.vault.adapter.readBinary(`System/Assets/tarot/${f.card.id}.png`));
+      stops[id] = AE3.mount(cv, F.card, () => app.vault.adapter.readBinary(`System/Assets/tarot/${F.card.id}.png`), { reversed: F.reversed });
       const r = s.createDiv({ cls: "ae-fortune-read" });
-      r.createEl("b", { text: f.card.name + (f.reversed ? " · reversed" : "") });
-      r.createDiv({ text: f.reversed ? f.card.rev : f.card.up });
+      r.createEl("b", { text: F.card.name + (F.reversed ? " · reversed" : "") });
+      r.createDiv({ text: F.reversed ? F.card.rev : F.card.up });
     } else {
       // Framed as a card like the tarot's, so all three stand the same size.
       const wrapC = s.createDiv({ cls: "ae-tarot-card is-3d is-scene" });
@@ -2249,6 +2305,18 @@ function aeTarotRender(el, app, day, ctx) {
       rd.createEl("b", { text: id === "eight" ? "The 8-ball says" : "Your fortune" });
       const line = rd.createDiv({ cls: "ae-fortune-line", text });
       if (play && !reduce) setTimeout(() => line.addClass("is-on"), done * 1000); else line.addClass("is-on");
+    }
+    // The card, mounted on a flip: its back is the tarot's flat 1909 marble art (or a neon back for the 8-ball and the
+    // cookie). Cards rest face-down while the drawer is shut and flip up when it opens; a fresh pick flips at once.
+    const card = s.querySelector(".ae-tarot-card");
+    if (card) {
+      const flip = createDiv({ cls: "ae-flip is-down" }); s.insertBefore(flip, card);
+      const inner = flip.createDiv({ cls: "ae-flip-inner" });
+      inner.appendChild(card); card.addClass("ae-flip-front");
+      const back = inner.createDiv({ cls: "ae-flip-back" + (id === "tarot" ? " is-art" : "") });
+      if (id === "tarot") { const im = back.createEl("img", { attr: { alt: "", draggable: "false", src: app.vault.adapter.getResourcePath(`System/Assets/tarot/${F.card.id}.png`) } }); if (F.reversed) im.addClass("is-rev"); }
+      else back.createDiv({ cls: "ae-flip-sigil", text: "Æ" });
+      if (box.hasClass("is-open")) setTimeout(() => flip.removeClass("is-down"), play ? 180 : 60);
     }
     if (play && !reduce) {
       const cell = reels[id].parentElement;
@@ -2274,9 +2342,10 @@ function aeTarotRender(el, app, day, ctx) {
     pane.querySelectorAll(":scope > .ae-fortune").forEach((d) => d !== box && d.remove());
     if (box.previousElementSibling !== tb) tb.insertAdjacentElement("afterend", box);
     box.addClass("is-docked"); el.addClass("ae-fortune-anchor");
-    const place = () => { box.style.top = tb.offsetTop + tb.offsetHeight + "px"; };
+    // The toolbar is rebuilt on note changes: always measure the live one (a detached one reads 0 and the strip jumped up).
+    const place = () => { const cur = pane.querySelector(":scope > .toolbar-bar"); if (cur && cur.offsetHeight) { if (box.previousElementSibling !== cur) cur.insertAdjacentElement("afterend", box); box.style.top = cur.offsetTop + cur.offsetHeight + "px"; } };
     place();
-    if (!box.__aeRo) { box.__aeRo = new ResizeObserver(place); box.__aeRo.observe(tb); }
+    if (!box.__aeRo) { box.__aeRo = new ResizeObserver(place); box.__aeRo.observe(tb); box.__aePt = window.setInterval(() => { if (!box.isConnected) window.clearInterval(box.__aePt); else place(); }, 1000); }
     return true;
   };
   if (ctx) {
@@ -2355,7 +2424,7 @@ function aeCheckinRender(el, app, plugin, sourcePath) {
 // beside the daily notes), private (access: local) by default. Its header links the day's notes, a small map of
 // content for the day.
 const AE_SCRATCH_CSS = `
-.ae-scratch{position:absolute;right:0;z-index:40;display:flex;font-size:.9em;transition:width .35s cubic-bezier(.2,.9,.3,1)}
+.ae-scratch{position:absolute;right:12px;z-index:40;display:flex;font-size:.9em;transition:width .35s cubic-bezier(.2,.9,.3,1)}
 .ae-scratch-tab{flex:0 0 26px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px;padding-top:12px;cursor:pointer;border-radius:10px 0 0 10px;background:color-mix(in srgb,var(--interactive-accent) 8%,var(--background-secondary));box-shadow:-1px 0 0 color-mix(in srgb,var(--interactive-accent) 45%,transparent),-6px 0 14px -8px color-mix(in srgb,var(--interactive-accent) 50%,transparent)}
 .ae-scratch-tab span{writing-mode:vertical-rl;transform:rotate(180deg);font:700 .66em/1 var(--font-monospace);letter-spacing:.22em;color:var(--interactive-accent);text-shadow:0 0 6px color-mix(in srgb,var(--interactive-accent) 60%,transparent)}
 .ae-scratch-tab b{font:700 .66em/1 var(--font-monospace);color:var(--text-muted)}
@@ -2385,6 +2454,26 @@ const AE_SCRATCH_CSS = `
 .workspace-leaf.ae-scratch-open.ae-scratch-wide>.workspace-leaf-content .view-content{padding-right:356px}
 .workspace-leaf.ae-scratch-narrow .ae-scratch.is-open .ae-scratch-body{width:calc(100vw - 60px);max-width:420px}
 `;
+// Notes tied to `path` by date rather than by a link: from a daily note, the notes dated that day (its captures, its
+// Scratchpad); from a dated note, its day's daily note. The graph glow ripples to these as it does along links.
+function aeSoftLinks(app, path) {
+  const f = app.vault.getAbstractFileByPath(path);
+  if (!f || f.extension !== "md") return [];
+  const d = typeof parseDailyName === "function" ? parseDailyName(f.basename) : null;
+  if (d) {
+    const day = calIso(d), out = [aeScratchPath(f)];
+    for (const n of app.vault.getMarkdownFiles()) {
+      if (n === f) continue;
+      if (String(app.metadataCache.getFileCache(n)?.frontmatter?.date || "").slice(0, 10) === day) out.push(n.path);
+      if (out.length > 40) break;
+    }
+    return out;
+  }
+  const day = String(app.metadataCache.getFileCache(f)?.frontmatter?.date || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return [];
+  const [y, m, dd] = day.split("-").map(Number);
+  return [dailyPath(new Date(y, m - 1, dd)) + ".md"];
+}
 function aeScratchPath(dailyFile) {
   const folder = dailyFile.parent?.path && dailyFile.parent.path !== "/" ? dailyFile.parent.path + "/" : "";
   return `${folder}Scratchpads/${dailyFile.basename} Scratchpad.md`;
@@ -2453,7 +2542,7 @@ function aeScratchMount(plugin, leaf) {
       if (prev != null && e.min != null && e.min - prev >= 30) list.createDiv({ cls: "ae-scratch-gap", text: `· ${aeGapText(e.min - prev)} later ·` });
       const row = list.createDiv({ cls: "ae-scratch-e" });
       row.createDiv({ cls: "ae-scratch-t", text: e.time || "·" }); row.createDiv({ cls: "ae-scratch-dot" });
-      const x = row.createDiv({ cls: "ae-scratch-x" });
+      const x = row.createDiv({ cls: "ae-scratch-x markdown-rendered" });   // so snippets (the signifier checkboxes) style it as in the note
       require("obsidian").MarkdownRenderer.render(app, e.text, x, spath, comp2);
       if (e.min != null) prev = e.min;
     }
@@ -2493,6 +2582,7 @@ function aeScratchMount(plugin, leaf) {
   const ref2 = app.vault.on("create", (m) => { if (m.path === spath) draw(); });
   rail.__aeStop = () => { ro.disconnect(); app.vault.offref(ref); app.vault.offref(ref2); comp2.unload(); };
   place(); setTimeout(place, 600);
+  const pt = window.setInterval(() => { if (!rail.isConnected) window.clearInterval(pt); else place(); }, 1000);   // the fortune strip docks after the rail
   let open = false; try { open = localStorage.getItem(KEY) === "1"; } catch {}
   setOpen(open); draw();
 }
@@ -16861,6 +16951,7 @@ function aeGlAttach(view, ctl) {
   // view change, and animated (15 fps) only while a current note is in this graph. Reduced motion: still.
   const NAV_RECENT = 8;
   let navHere = null, navRecent = [], navSig = "";
+  let navSoft = [];   // notes tied to this one by date rather than by a link (a daily note and that day's captures)
   const navCheck = () => {
     if (o.effect === "off" || o.navGlow === false) { if (navHere || navRecent.length) { navHere = null; navRecent = []; navSig = ""; kick(); } return; }
     const ws = ctl.app.workspace;
@@ -16871,6 +16962,7 @@ function aeGlAttach(view, ctl) {
     if (sig === navSig) return;
     const moved = here !== navHere;
     navSig = sig; navHere = here && r.nodeLookup[here] ? here : null; navRecent = rec;
+    if (moved) navSoft = here ? aeSoftLinks(ctl.app, here) : [];   // unfiltered: nodes may still be loading; drawing skips absent ones
     if (moved && navHere) navFollow(r.nodeLookup[navHere]);
     kick();
   };
@@ -16910,8 +17002,38 @@ function aeGlAttach(view, ctl) {
       const m = r.nodeLookup[k];
       if (!m || m.x == null) continue;
       const [mx, my, mr] = at(m), pk = wave(0.35);   // the ripple reaches the linked notes a beat later
-      ctx.strokeStyle = rgba(acc, 0.25 + 0.45 * pk);
+      blob(mx, my, Math.max(12 * dpr, mr * 3.2), acc, 0.28 + 0.25 * pk);
+      ctx.strokeStyle = rgba(acc, 0.45 + 0.45 * pk);
       ctx.beginPath(); ctx.arc(mx, my, Math.max(4 * dpr, mr * (1.3 + 0.3 * pk)), 0, 6.2832); ctx.stroke();
+    }
+    // Soft links ripple too, a beat later still and dashed: the day's captures from its daily note, or back.
+    ctx.setLineDash([3 * dpr, 3 * dpr]);
+    for (const k of navSoft) {
+      const m = r.nodeLookup[k];
+      if (!m || m.x == null) continue;
+      const [mx, my, mr] = at(m), pk = wave(0.6);
+      ctx.setLineDash([]); blob(mx, my, Math.max(12 * dpr, mr * 3.2), acc, 0.26 + 0.24 * pk);
+      ctx.strokeStyle = rgba(acc, 0.5 + 0.4 * pk); ctx.lineWidth = 1.25 * dpr;
+      ctx.beginPath(); ctx.arc(mx, my, Math.max(4 * dpr, mr * (1.3 + 0.3 * pk)), 0, 6.2832); ctx.stroke();
+      ctx.setLineDash([3 * dpr, 3 * dpr]);   // a dashed outer ring marks it as tied by date, not by a link
+      ctx.beginPath(); ctx.arc(mx, my, Math.max(8 * dpr, mr * (2.1 + 0.3 * pk)), 0, 6.2832); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    // Off-screen links and soft links: a pip on the view's edge, pointing the way.
+    const W = r.width * dpr, Hh = r.height * dpr, inset = 16 * dpr;
+    for (const k of Object.keys(h.forward || {}).concat(Object.keys(h.reverse || {}), navSoft)) {
+      const m = r.nodeLookup[k];
+      if (!m || m.x == null) continue;
+      const [mx, my] = at(m);
+      if (mx >= 0 && mx <= W && my >= 0 && my <= Hh) continue;
+      const dx = mx - x, dy = my - y, tx = dx > 0 ? (W - inset - x) / dx : dx < 0 ? (inset - x) / dx : Infinity, ty = dy > 0 ? (Hh - inset - y) / dy : dy < 0 ? (inset - y) / dy : Infinity;
+      const u = Math.min(tx, ty, 1), ex = x + dx * u, ey = y + dy * u;
+      const pk = wave(0.6), a = Math.atan2(dy, dx), s = 6 * dpr;
+      blob(ex, ey, 14 * dpr, acc, 0.35 + 0.35 * pk);
+      ctx.save(); ctx.translate(ex, ey); ctx.rotate(a);
+      ctx.fillStyle = rgba(acc, 0.75 + 0.25 * pk); ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 1 * dpr;
+      ctx.beginPath(); ctx.moveTo(s, 0); ctx.lineTo(-s * 0.7, s * 0.75); ctx.lineTo(-s * 0.35, 0); ctx.lineTo(-s * 0.7, -s * 0.75); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
     }
     blob(x, y, Math.max(18 * dpr, nr * 4.5), acc, 0.3 + 0.3 * p0);
     ctx.strokeStyle = rgba(acc, 0.6 + 0.4 * p0);
