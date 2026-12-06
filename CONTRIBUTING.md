@@ -8,9 +8,16 @@ Use one of the three forms when you open an issue:
 
 - **Bug report**: something doesn't work as it should.
 - **Feature request**: an idea, or something you'd like Æther to do.
-- **Translation problem**: wrong, missing, awkward or cut-off text in a language Æther speaks.
+- **Translation problem**: wrong, missing, awkward or cut-off text in your language.
 
 Every required field matters: an issue that's missing one is closed automatically with a note saying what's missing, and it reopens by itself once you edit the issue to add it. One problem or idea per issue.
+
+## Translations
+
+Æther follows your device's language: dates, numbers and currency for any of them, and the interface text in English, Spanish and Japanese so far. If yours is missing or wrong, help correct it. Each language is one file, `.obsidian/plugins/global-loader/lang/<code>.json` (`es`, `ja`, `pt-BR`...), holding any of the interface's strings by key; anything missing falls back to English.
+
+- **A fix to an existing language:** open a **Translation problem** issue, or a pull request changing that language's file.
+- **A new language:** run the command **Export string table** in Obsidian; it writes `lang/en.json` with every string. Copy it to `lang/<code>.json`, translate the values (never the keys), keep `{placeholders}` as they are, and give plurals the forms your language needs (`key.one`, `key.few`, `key.other`...). Open a pull request with the file; a partial translation is welcome, since untranslated strings stay in English.
 
 ## Pull requests
 

@@ -1,12 +1,12 @@
 name: Translation problem
-description: Wrong, missing, awkward or cut-off text in a language Æther speaks.
+description: Wrong, missing, awkward or cut-off text in your language.
 title: "[Translation] "
 labels: ["translation"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks, native speakers make this better than any tool can. Fill in every required field: issues missing them are closed automatically, and reopen on their own once you edit them in.
+        Fill in every required field: issues missing them are closed automatically, and reopen on their own once you edit them in.
         Several problems on one screen can go in one issue.
   - type: dropdown
     id: language
