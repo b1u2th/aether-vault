@@ -1,5 +1,7 @@
 # Æther
 
+[![Download on itch.io — free, tips welcome](https://img.shields.io/badge/Download-itch.io-FA5C5C?logo=itchdotio&logoColor=white)](https://b1u2th.itch.io/aether) [![Latest release](https://img.shields.io/github/v/release/b1u2th/aether-vault?label=release)](https://github.com/b1u2th/aether-vault/releases/latest)
+
 An Obsidian vault with a home screen, a calendar, a daily planner and a living graph. A custom plugin on top, a few community plugins underneath, and every note plain Markdown with YAML properties.
 
 This repository *is* the vault, clean and ready for your notes. To look around a full one first, get the **Sandbox** from [Releases](https://github.com/b1u2th/aether-vault/releases/latest): the same vault filled with a made-up year.
@@ -15,6 +17,8 @@ This repository *is* the vault, clean and ready for your notes. To look around a
 - **A guided tour** on first open (about three minutes), and six short notes in `Notes/Start Here`.
 
 Bundled community plugins: Dataview, Templater, Datacore, Iconic.
+
+Æther is free. If it earns a place in your day, the [itch.io page](https://b1u2th.itch.io/aether) takes tips.
 
 ## Install
 
