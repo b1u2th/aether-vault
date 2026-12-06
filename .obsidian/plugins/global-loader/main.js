@@ -11077,6 +11077,10 @@ void main() {
   gl_FragColor = vec4(min(A * a + B * b + W * w + D * d, vec3(1.0)), C);
 }`;
 
+// One WebGL canvas for the lens, kept across visits (b1u 2026-12-06, "hitching"): creating a context cost ~1.7 s per
+// Main visit with the graphs' contexts alive (profile: getContext 5 s over three visits). A second lens alive at the
+// same time (boot over Main) gets its own, which is released as before.
+let AE_LENS_GL = null;   // { glc, gl, prog, inUse }
 class AeLens {
   // host: a positioned element the lens fills. opts: { mode: "boot"|"idle", onFrame(state, t), onFail() }
   constructor(plugin, host, opts) {
@@ -11084,7 +11088,9 @@ class AeLens {
     this.reduce = aeReduceMotion();
     this.root = host.createDiv({ cls: "ae-lens" });
     this.stars = this.root.createEl("canvas", { cls: "ae-lens-stars" });
-    this.glc = this.root.createEl("canvas", { cls: "ae-lens-hole" });
+    const cached = AE_LENS_GL && !AE_LENS_GL.inUse && !AE_LENS_GL.gl.isContextLost() ? AE_LENS_GL : null;
+    if (cached) { cached.inUse = true; this.glShared = cached; this.glc = cached.glc; this.root.appendChild(this.glc); }
+    else this.glc = this.root.createEl("canvas", { cls: "ae-lens-hole" });
     this.bloomEl = this.root.createDiv({ cls: "ae-lens-bloom" });
     this.video = document.createElement("video");
     Object.assign(this.video, { muted: true, playsInline: true, loop: this.mode === "idle", preload: "auto" });
@@ -11150,6 +11156,7 @@ class AeLens {
   }
 
   initGl() {
+    if (this.glShared) { this.gl = this.glShared.gl; this.prog = this.glShared.prog; this.gl.useProgram(this.prog); return; }
     const gl = this.gl = this.glc.getContext("webgl", { premultipliedAlpha: true, alpha: true, antialias: false });
     if (!gl) { this.fail(); return; }
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
@@ -11166,6 +11173,7 @@ class AeLens {
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     for (const [k, val] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, val);
     gl.clearColor(0, 0, 0, 0);
+    if (!AE_LENS_GL || AE_LENS_GL.gl.isContextLost()) { AE_LENS_GL = { glc: this.glc, gl, prog: pr, inUse: true }; this.glShared = AE_LENS_GL; }
   }
 
   layout() {
@@ -11315,7 +11323,8 @@ class AeLens {
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
     try { this.video.pause(); this.video.removeAttribute("src"); this.video.load(); } catch (e) { /* already gone */ }
-    try { this.gl?.getExtension("WEBGL_lose_context")?.loseContext(); } catch (e) { /* ignore */ }
+    if (this.glShared) { this.glShared.inUse = false; this.gl.clear(this.gl.COLOR_BUFFER_BIT); }   // kept for the next lens
+    else { try { this.gl?.getExtension("WEBGL_lose_context")?.loseContext(); } catch (e) { /* ignore */ } }
     this.root.remove();
     AE_LENS.live.delete(this);
   }

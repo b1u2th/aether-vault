@@ -3,7 +3,9 @@ title: Signifiers
 type: reference
 access: cloud
 ---
-Type the letter between a task's brackets: `- [>] call the bank`, `- [F] 12:30 ramen`. Keep this note docked in a sidebar (command: *Signifiers: open in the sidebar*). The letters are the community's (Minimal's), so notes from other vaults look the same here.
+The letters are the community's (Minimal's), so notes from other vaults look the same here; type the letter between a task's brackets:
+"`- [>] call the bank`," "`- [F] 12:30 ramen`."
+Keep this note docked in a sidebar (command: *Signifiers: open in the sidebar*).
 
 - [ ] `[ ]` to do
 - [x] `[x]` done
