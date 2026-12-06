@@ -34,12 +34,21 @@ If you chose *Browse vault in restricted mode* by mistake: Settings → Communit
 
 **What you should see:** a short start-up animation, then **Main**: a greeting, a capture box, and tiles for Today, Calendar, Tasks, Goals, Money and Overview. If Main shows only a few lines of properties instead, the Loader isn't running: check that community plugins are on, then reload (Ctrl/Cmd+R).
 
-## 4. First steps
+## 4. The tutorial
 
-1. Open `Notes/Start Here/00 Start here`. Six short notes walk through capture, today's note, landing pages and the calendar.
-2. Type something into Main's capture box and press Enter. It lands in `Inbox/Capture`.
-3. Optional: Settings → Æther Loader. Set your name, your region and currency, and a location if you want weather and the map on Main. Pick a theme preset and accents.
-4. Optional: the graph. Settings → Æther Loader → Graph → *Living graph* turns dots into icons. See `System/Docs/Graph` for what works now and what needs Cortex.
+Main shows **Getting started · 0/11**. Click it. Eleven short steps show what Æther adds, each with a quick demo
+on your own vault and then your turn:
+
+capture · money · the globe · today's note · the calendar · types · privacy · the graph · the 3D graph · a new
+tab · settings
+
+Steps that ask you to do something tick themselves when you do it. **Esc** skips a step and *Stop tutorial* ends it;
+progress is kept. Restart any time from the command palette (*Tutorial: start*) or Settings → Æther Loader →
+Startup and new tab. At the end it offers to remove the few demo notes it made.
+
+The questions about map data and a VPN, if you're on one, are asked during the Globe step, not before.
+
+The same ground in writing: `Notes/Start Here`.
 
 ## 5. Make it yours
 
@@ -47,9 +56,35 @@ If you chose *Browse vault in restricted mode* by mistake: Settings → Communit
 - `Notes/Start Here` can go once you've read it.
 - The schema (types, statuses, properties) is in `System/Docs/Schema`.
 
+## Updates
+
+Æther checks GitHub once a day for a newer release and offers it in a notice (*Update*, *What's new*, *Later*).
+Updating replaces only Æther's own plugin files and CSS snippets, each backed up first (`<file>.bak-<version>`);
+it never touches your notes, templates or settings. Reload when it says so.
+
+Settings → Æther Loader → Advanced shows your version and has *Check now* and a switch to turn the daily check off.
+The only request is to `api.github.com` and the release's download links.
+
+## Syncing between devices
+
+Æther is a normal Obsidian vault, so any sync works. Pick one:
+
+- **Obsidian Sync** (paid, simplest): Settings → Sync.
+- **Syncthing** (free, device to device): share the vault folder. Keep each device's own view state out of sync by
+  adding these to the vault's `.stignore`, or a phone can undo your desktop's graph and plugin choices:
+
+  ```
+  .obsidian/workspace*.json
+  .obsidian/graph.json
+  .obsidian/community-plugins.json
+  ```
+- **git** (free, versioned): the repository's `.gitignore` already leaves out per-device files.
+
+Whichever you use, let one device finish an update (above) before opening the vault on another.
+
 ## Not in this release
 
-**Cortex**, the local memory layer: assistants reading the vault with citations, vault import, suggested links and the organism layout. The tutorial's steps 5 and 6 describe it and are marked "needs Cortex (coming later)".
+**Cortex**, the local memory layer: assistants reading the vault with citations, vault import, suggested links, and re-laying the helix as the vault grows. The helix ships laid out for the example vault; notes you add settle in near the notes they link to until Cortex can place them. `Notes/Start Here/05` and `06` describe Cortex and are marked "needs Cortex (coming later)".
 
 ## Troubleshooting
 
