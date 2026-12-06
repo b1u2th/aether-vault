@@ -2,7 +2,7 @@
 
 Æther is an Obsidian vault with a custom plugin on top and a few community plugins underneath. It gives a plain Markdown vault a home screen, a calendar, typed notes with their own landing pages, and a theme, without locking anything into a format of its own. Every note stays an ordinary Markdown file with YAML properties.
 
-This repository *is* the vault. Download it, open the folder in Obsidian, and it works.
+This repository *is* the vault: a clean one, ready for your own notes. Download it, open the folder in Obsidian, and it works. To look around a full one first, download the Sandbox (below).
 
 ## What's in it
 
@@ -15,7 +15,7 @@ This repository *is* the vault. Download it, open the folder in Obsidian, and it
 | **Templates, landing pages, Bases** (`System/`) | One template and one landing page per note type; Bases for tasks, finance, the Library and more. |
 | **Docs** (`System/Docs`) | The schema (types, statuses, properties) and what the graph features need. |
 | **Tutorial** (`Notes/Start Here`) | Six short notes, about ten minutes. |
-| **Example year** (`Inbox/`, `Notes/`) | A made-up year of notes: captures, tasks, bills, journal entries, daily notes, a Library of invented films, series and books. Everything in it is fictional. Delete it whenever you like. |
+| **Sandbox** (separate download) | The same vault filled with a made-up year of notes: captures, tasks, bills, journal entries, daily notes, a Library of invented films, series and books. Download *Aether-Sandbox* from the [Releases](https://github.com/b1u2th/aether-vault/releases) page to see everything working before you start your own, like Obsidian's own sandbox vault. Everything in it is fictional. |
 
 Community plugins bundled as released by their authors, under their own licences: Dataview, Templater, Datacore, Iconic.
 
@@ -31,6 +31,8 @@ Requirements: Obsidian 1.9 or later (the Bases core plugin), desktop or mobile.
 Step-by-step, with what you should see at each point: [QUICKSTART.md](QUICKSTART.md).
 
 ## What it does not do
+
+The full list of what leaves your device, and when, is in [PRIVACY.md](PRIVACY.md).
 
 - No account, no server, no telemetry.
 - Network use is limited to fetching public data for features you use: map tiles and weather once you set a location (map fetching asks first), and a daily exchange rate only while a note uses a second currency (it sends only your primary currency; *Convert other currencies* turns it off). Library notes link out to Open Library, IMDb and the like; nothing is fetched until you click. An update check asks this repository's GitHub releases for a newer version about once a day; it sends nothing about you, and *Settings → Æther Loader → Advanced → Check for updates daily* turns it off.

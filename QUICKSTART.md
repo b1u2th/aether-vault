@@ -52,7 +52,7 @@ The same ground in writing: `Notes/Start Here`.
 
 ## 5. Make it yours
 
-- The example year (`Inbox/`, `Notes/<year>/`, `Notes/Library/`, `System/Agents/Goals.md`) is made up. Delete what you don't want; nothing in the machinery depends on it. Keep the empty `Inbox/<Type>` folders.
+- This vault starts clean: the home screen, calendar and landing pages fill up as you capture. To see a full year first, open the **Sandbox** (a separate download on the Releases page) as its own vault; nothing in it touches this one.
 - `Notes/Start Here` can go once you've read it.
 - The schema (types, statuses, properties) is in `System/Docs/Schema`.
 

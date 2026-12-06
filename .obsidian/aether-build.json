@@ -2,7 +2,7 @@
   "version": "0.1.0",
   "built": "2026-12-05",
   "kind": "fresh",
-  "example": true,
+  "example": false,
   "tutorial": true,
   "loader": "21e2ab8dbace"
 }
