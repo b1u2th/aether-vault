@@ -14,7 +14,7 @@ This repository *is* the vault: a clean one, ready for your own notes. Download 
 | **Snippets** (`.obsidian/snippets`) | Toolbar and layout styles the Loader relies on. |
 | **Templates, landing pages, Bases** (`System/`) | One template and one landing page per note type; Bases for tasks, finance, the Library and more. |
 | **Docs** (`System/Docs`) | The schema (types, statuses, properties) and what the graph features need. |
-| **Tutorial** (`Notes/Start Here`) | Six short notes, about ten minutes. |
+| **Tutorial** | A guided tour on first open (a dozen short steps, about three minutes), then six short notes in `Notes/Start Here` to read and try at your own pace (about ten minutes). |
 | **Sandbox** (separate download) | The same vault filled with a made-up year of notes: captures, tasks, bills, journal entries, daily notes, a Library of invented films, series and books. Download *Aether-Sandbox* from the [Releases](https://github.com/b1u2th/aether-vault/releases) page to see everything working before you start your own, like Obsidian's own sandbox vault. Everything in it is fictional. |
 
 Community plugins bundled as released by their authors, under their own licences: Dataview, Templater, Datacore, Iconic.
