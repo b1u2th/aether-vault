@@ -75,8 +75,16 @@
   "homeLocation": "",
   "geoService": false,
   "calLegend": "auto",
-  "explorerOrderOn": false,
-  "explorerOrder": {},
+  "explorerOrderOn": true,
+  "explorerOrder": {
+    "/": [
+      "Main.md",
+      "Calendar.md",
+      "Inbox",
+      "Notes",
+      "System"
+    ]
+  },
   "meritsOn": true,
   "meritsEarned": {},
   "timeTrackOn": false,
@@ -156,7 +164,8 @@
   "topoEgress": "off",
   "topoMobileZoom": false,
   "mapFetch": "ask",
-  "topoTraffic": true,
+  "overpassLastResort": false,
+  "topoTraffic": false,
   "trafficGeoDb": "",
   "demoTraffic": false,
   "trafficRoutes": true,

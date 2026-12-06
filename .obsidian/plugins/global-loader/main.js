@@ -279,7 +279,8 @@ const DEFAULT_SETTINGS = {
   topoBuildings:     true,         // OpenStreetMap buildings, standing on the terrain at their heights
   topoEgress:        "off",        // G-131: "off" | "map" (the map shows the VPN exit, CRT) | "all" (weather and time of day too)
   topoMobileZoom:    false,        // phones: the globe only, unless this is on (terrain, roads, buildings; heavy)
-  mapFetch:          "ask",        // map data from the internet (terrain, roads, buildings): "ask" | true | false
+  mapFetch:          "ask",
+  overpassLastResort: false,       // also try maps.mail.ru (VK, Russia) for roads and buildings when the others refuse a VPN exit        // map data from the internet (terrain, roads, buildings): "ask" | true | false
   topoTraffic:       true,         // G-135 (on by default: b1u 2026-12-05): connections drawn as arcs on the globe (desktop; read locally, never sent)
   trafficGeoDb:      "",           // G-135: an offline GeoIP .mmdb (DB-IP lite / GeoLite2); blank = look in the usual places
   demoTraffic:       false,        // G-135: demo mode draws a synthetic spread of traffic arcs
@@ -2909,6 +2910,9 @@ const AE_TUT_CSS = `
 .ae-tut-card{position:fixed;z-index:9991;max-width:min(360px,calc(100vw - 32px));padding:12px 14px;border-radius:10px;background:var(--background-primary);color:var(--text-normal);border:1px solid var(--background-modifier-border);box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:var(--font-ui-medium);line-height:1.45}
 .ae-tut-card h4{margin:0 0 4px;font-size:var(--font-ui-small);text-transform:uppercase;letter-spacing:.06em;color:var(--interactive-accent)}
 .ae-tut-card .ae-tut-row{display:flex;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap}
+.ae-tut-card .ae-tut-choice{justify-content:flex-start;flex-wrap:nowrap;align-items:flex-start;text-align:left;margin-top:8px}
+.ae-tut-card .ae-tut-choice input{margin-top:3px;flex:none}
+.ae-tut-card .ae-tut-note{margin-top:10px;font-size:.88em;color:var(--text-muted)}
 .ae-tut-card .ae-tut-skip{color:var(--text-faint);font-size:var(--font-ui-smaller);margin-top:6px}
 .ae-tut-key{display:inline-block;min-width:44px;margin-left:6px;padding:1px 8px;border-radius:6px;border:1px solid var(--interactive-accent);border-bottom-width:3px;font-family:var(--font-monospace);font-size:.9em;text-align:center}
 .ae-tut-card.is-turn .ae-tut-key{animation:ae-tut-key 1s ease-in-out infinite}
@@ -2941,7 +2945,7 @@ function aeTutOpened(app, ctx, test) {
   });
 }
 
-const AE_TUT_STEPS = ["capture", "money", "globe", "today", "calendar", "types", "privacy", "graph", "graph3d", "newtab", "settings"];
+const AE_TUT_STEPS = ["capture", "money", "globe", "today", "calendar", "types", "privacy", "connections", "graph", "graph3d", "newtab", "settings"];
 
 // The steps run in order from the first one not done or skipped. A step that takes you off Main (Today, a type's
 // page, the graph) shows its "done" card there, then the tutorial reopens Main for the next one.
@@ -3236,6 +3240,30 @@ async function aeTutorialRun(plugin) {
       c.show(aeT("tut.priv.title"), (d) => d.createDiv({ text: aeT("tut.priv.done") }));
       await hold();
       return true;
+    },
+    // Connections (b1u 2026-12-06): the choices about what leaves this device, asked rather than defaulted. The map
+    // downloads and the VPN exit were asked on the Globe step; this asks the rest, each a plain on/off.
+    async connections(c) {
+      c.target(null);
+      const rows = [
+        ["updateCheck", "tut.conn.update"],
+        ...(require("obsidian").Platform.isDesktopApp ? [["topoTraffic", "tut.conn.traffic"]] : []),
+      ];
+      let go;
+      c.show(aeT("tut.conn.title"), (d) => {
+        d.createDiv({ text: aeT("tut.conn.watch") });
+        for (const [key, label] of rows) {
+          const r = d.createDiv({ cls: "ae-tut-row ae-tut-choice" });
+          const cb = r.createEl("input", { attr: { type: "checkbox", id: "ae-tut-" + key } });
+          cb.checked = S[key] === true;
+          r.createEl("label", { text: aeT(label), attr: { for: "ae-tut-" + key } });
+          cb.addEventListener("change", async () => { S[key] = cb.checked; await plugin.saveSettings("none"); AETHER_RT.refreshMain?.(true); });
+        }
+        d.createDiv({ cls: "ae-tut-note", text: aeT("tut.conn.more") });
+        go = next(c, d);
+      });
+      await go;
+      return c.live() ? true : undefined;
     },
     // 5. Graph: open it; the note you're on pulses and recent notes glow.
     async graph(c) {
@@ -4154,6 +4182,11 @@ const AE_STRINGS_EN = {
   "tut.priv.watch": "Each note says who may read it, in its access property. local: only models on your own machine. cloud: any assistant you connect.",
   "tut.priv.turn": "Your turn: it just switched to cloud. Click it to set it back to local.",
   "tut.priv.turnReal": "Your turn: it just switched to cloud. Set access back to local here, in the note's properties.",
+  "tut.conn.title": "Connections",
+  "tut.conn.watch": "Æther has no account and sends nothing about you. A few features reach the internet; tick the ones you want.",
+  "tut.conn.update": "Check for Æther updates once a day (asks GitHub; nothing about you is sent)",
+  "tut.conn.traffic": "Show this computer's connections as arcs on the globe (read here, never sent)",
+  "tut.conn.more": "Map downloads, the VPN exit and weather are in Settings → Æther Loader. PRIVACY.md lists everything.",
   "tut.priv.done": "That's the access property; whole folders can be set at once. Unset means local.",
   "tut.graph.title": "Graph",
   "tut.graph.watch": "The graph shows every note and its links. Open it from here or the left bar.",
@@ -12167,15 +12200,18 @@ const AE_MAP_ASK = { p: null };
 // Public Overpass servers, tried in turn. overpass-api.de refuses browser-like clients (406), and Obsidian's own
 // requests look like one, so Æther names itself; some refuse VPN exits outright. maps.mail.ru answers from VPNs but is
 // run by a Russian company, so it is the last resort (b1u 2026-11-18: no roads showed, every request was refused).
-const AE_OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+// maps.mail.ru (VK, Russia) is used only with overpassLastResort on (b1u 2026-12-06: off out of the box; it was added
+// because the others refuse many VPN exits).
+const AE_OVERPASS_ALL = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
+const AE_OVERPASS = AE_OVERPASS_ALL.slice(0, 3);
 const AE_OVERPASS_UA = "Aether/2.3 (Obsidian plugin; OpenStreetMap overlay for a home-screen map)";
 AETHER_RT.mapStatus = AETHER_RT.mapStatus || {};
 async function aeOverpass(q) {
   // Staggered: the next server starts if none has answered within 8 s; the first good answer wins, and that server
   // goes first next time (b1u 2026-11-18: refused or silent servers each held the roads up for 45 s).
   const { requestUrl } = require("obsidian");
-  const order = [...AE_OVERPASS].sort((a, b) => (b === AE_OVERPASS_LAST.url) - (a === AE_OVERPASS_LAST.url));
+  const order = [...(AETHER_RT.settings?.overpassLastResort ? AE_OVERPASS_ALL : AE_OVERPASS)].sort((a, b) => (b === AE_OVERPASS_LAST.url) - (a === AE_OVERPASS_LAST.url));
   const one = (url) => Promise.race([
     requestUrl({ url, method: "POST", contentType: "application/x-www-form-urlencoded", headers: { "User-Agent": AE_OVERPASS_UA },
       body: "data=" + encodeURIComponent(q), throw: false }),
