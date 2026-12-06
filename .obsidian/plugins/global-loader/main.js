@@ -69,6 +69,9 @@ const CONFIG = {
 //   showWeather mock weather chip (OpenWeather still pending) — v2 only.
 //   show*Panel / showChipRow  per-section visibility for the v2 dashboard.
 const DEFAULT_SETTINGS = {
+  tarotDraw:        false,    // the Æther tarot: a card of the day at the top of each daily note
+  checkinOn:        false,    // the optional daily check-in (mood, energy, sleep, the day; habits)
+  checkinHabits:    ["Water", "Move", "Outside", "Read"],
   updateCheck:      true,     // daily check for a newer Æther release (only in a vault with a version)
   updateRepo:       "b1u2th/aether-vault",
   updateLastCheck:  0,
@@ -1536,6 +1539,1126 @@ function aeDefaultToolbarFm(app, fm) {
   return { ...(fm || {}), toolbar };
 }
 
+// ── The Æther tarot (b1u 2026-12-05) ──
+// The 22 major arcana's readings (traditional, in Æther's words); the third field is the retired text art. One card
+// a day, the same all day and on every device, seeded by the date and the vault's name; nothing is fetched.
+const AE_TAROT = [
+  ["0", "The Fool", ["   ✧   ", "  ╱○   ", " ╱     "], "beginnings · a leap · the blank note", "hesitation · the leap not taken"],
+  ["I", "The Magician", [" ✦ ∞ ✦ ", "  ─┼─  ", "  ╱ ╲  "], "will · skill · every tool at hand", "scattered effort · tools left unused"],
+  ["II", "The High Priestess", [" ☾ ◯ ☽ ", "   │   ", "  ═╪═  "], "intuition · the unsaid · inner knowing", "secrets kept from yourself"],
+  ["III", "The Empress", [" ✿ ✿ ✿ ", "  ◡◡◡  ", "  ~~~  "], "abundance · care · growth", "neglect · a creative block"],
+  ["IV", "The Emperor", [" ┌───┐ ", " │ ◆ │ ", " └───┘ "], "structure · order · a steady hand", "rigidity · control slipping"],
+  ["V", "The Hierophant", ["   ┼   ", "  ═╪═  ", "  ╱│╲  "], "tradition · teaching · shared practice", "breaking convention · your own way"],
+  ["VI", "The Lovers", ["  ◯ ◯  ", "   ✦   ", "  ╲ ╱  "], "union · choice · alignment", "disharmony · a split decision"],
+  ["VII", "The Chariot", [" ◁═◆═▷ ", "  ◎ ◎  ", "  ───  "], "drive · direction · momentum", "drift · losing the reins"],
+  ["VIII", "Strength", ["   ∞   ", "  ◠◠◠  ", "  ╰─╯  "], "courage · patience · gentle force", "self-doubt · force over care"],
+  ["IX", "The Hermit", ["   ✦   ", "   │   ", "  ╱ ╲  "], "solitude · reflection · the inner light", "isolation · withdrawing too far"],
+  ["X", "Wheel of Fortune", ["  ╭─╮  ", " ─┼✦┼─ ", "  ╰─╯  "], "cycles · a turning point · fortune", "resisting change · poor timing"],
+  ["XI", "Justice", ["  ─┼─  ", " ▽ │ ▽ ", "   ┴   "], "fairness · truth · cause and effect", "imbalance · avoiding the truth"],
+  ["XII", "The Hanged One", ["  ───  ", "   │   ", "   ◯   "], "pause · surrender · a new angle", "stalling · a needless sacrifice"],
+  ["XIII", "Death", ["   ◐   ", "  ╱ ╲  ", " ───── "], "endings · transformation · clearing space", "holding on · fear of change"],
+  ["XIV", "Temperance", [" ◡   ◠ ", "  ≈≈≈  ", "   △   "], "balance · moderation · blending", "excess · out of balance"],
+  ["XV", "The Devil", ["  ╲ ╱  ", "   ▼   ", "  ═╪═  "], "attachment · habit · the shadow", "release · breaking a pattern"],
+  ["XVI", "The Tower", ["  ✶ ╷  ", "  ┌┴┐  ", " ╱│ │╲ "], "upheaval · a sudden truth · release", "a near miss · dreading change"],
+  ["XVII", "The Star", ["  ·✦·  ", " ✧ · ✧ ", "  ~~~  "], "hope · renewal · calm after a storm", "doubt · faith shaken"],
+  ["XVIII", "The Moon", ["   ☾   ", "  ╱ ╲  ", " ~ ~ ~ "], "dreams · uncertainty · intuition", "confusion lifting · fear released"],
+  ["XIX", "The Sun", [" ╲ │ ╱ ", " ─ ◉ ─ ", " ╱ │ ╲ "], "joy · clarity · warmth", "clouded joy · delays"],
+  ["XX", "Judgement", ["  ═╦═  ", "   ║   ", " ○ ○ ○ "], "awakening · reckoning · a call", "self-doubt · ignoring the call"],
+  ["XXI", "The World", [" ╭─◎─╮ ", " ◎ ✦ ◎ ", " ╰─◎─╯ "], "completion · wholeness · arrival", "loose ends · almost there"],
+];
+// The full deck: the 22 majors above plus 56 minors, read from rank and suit. Card art is the 1909 Rider-Waite-Smith
+// deck (public domain), dithered into marble by aether-showcase/make_tarot.py into System/Assets/tarot/<id>.png;
+// the Loader tints the stone with the live accent.
+const AE_TAROT_RANKS = [
+  ["Ace", "a spark · a fresh start", "a false start · a delay"],
+  ["Two", "a choice · balance · a pairing", "indecision · imbalance"],
+  ["Three", "growth · collaboration", "friction · going it alone"],
+  ["Four", "stability · rest", "stagnation · holding too tight"],
+  ["Five", "conflict · loss · a test", "recovery · letting go"],
+  ["Six", "harmony · generosity · moving on", "nostalgia · strings attached"],
+  ["Seven", "a stand · strategy · patience", "overwhelm · second-guessing"],
+  ["Eight", "momentum · craft · focus", "scattered · stuck in a loop"],
+  ["Nine", "near the goal · resilience", "worry · fatigue"],
+  ["Ten", "completion · the full weight", "a burden set down"],
+  ["Page", "curiosity · a message", "distraction · unready"],
+  ["Knight", "pursuit · action", "haste · stalled"],
+  ["Queen", "mastery turned inward · care", "self-neglect · coldness"],
+  ["King", "mastery turned outward · command", "control · rigidity"],
+];
+const AE_TAROT_SUITS = [
+  ["wands", "Wands", "drive and creativity"],
+  ["cups", "Cups", "feeling and connection"],
+  ["swords", "Swords", "thought and truth"],
+  ["pentacles", "Pentacles", "work, money and the body"],
+];
+const AE_DECK = [
+  ...AE_TAROT.map(([num, name, , up, rev], i) => ({ id: `m${String(i).padStart(2, "0")}`, num, name, up, rev })),
+  ...AE_TAROT_SUITS.flatMap(([sid, sname, domain]) => AE_TAROT_RANKS.map(([rank, up, rev], i) => ({
+    id: `${sid}${String(i + 1).padStart(2, "0")}`, num: rank === "Ace" ? "A" : rank[0] === "P" || rank[0] === "K" || rank[0] === "Q" ? rank[0] : String(i + 1),
+    name: `${rank} of ${sname}`, up: `${up} — in ${domain}`, rev: `${rev} — in ${domain}`,
+  }))),
+];
+// Æther's own eight-ball answers and fortune cookies (written for Æther, not copied from a toy or a site).
+// Ten yes, five unclear, five no: the balance of a real eight-ball, in Æther's own words.
+const AE_EIGHTBALL = [
+  "Certainly.", "Without question.", "Yes, absolutely.", "You can rely on it.", "All signs say yes.",
+  "Very likely.", "The outlook is bright.", "Yes.", "It looks good.", "As you hoped.",
+  "Unclear. Ask again.", "Ask once more, later.", "Better not tell you yet.", "Too soon to say.", "Focus, then ask again.",
+  "No.", "Unlikely.", "The outlook is dim.", "I wouldn't count on it.", "The signs say no.",
+]
+const AE_COOKIES = [
+  "The note you keep putting off writes itself in ten minutes.", "A small habit is quietly compounding.",
+  "Someone you haven't spoken to in a while is thinking of you.", "Close one tab today. Then another.",
+  "The answer is already somewhere in your vault.", "What you water grows; what you link, remembers.",
+  "Finish the small thing before starting the shiny one.", "A walk will untangle what the screen tangled.",
+  "Today rewards the first draft, not the perfect one.", "Your future self will thank you for writing this down.",
+  "An old idea is about to meet a new one.", "Be as kind to yourself as to your tools.",
+  "Rest is part of the work.", "You know more than you think; you've just filed it.",
+  "Good fortune favours the person who saved their work.", "The loop closes when you look back.",
+  "Ask for help; it's cheaper than you think.", "Let one thing be enough today.",
+  "A message will bring good news.", "The map is not the territory, but it helps.",
+  "Water first, then ambition.", "Something lost turns up in an unexpected folder.",
+  "Your curiosity is a compass; follow it a little.", "Today, one honest sentence beats a page of polish.",
+];
+const AE_TAROT_CSS = `
+.ae-fortune{--n:var(--interactive-accent);--p:#ff71ce;--c:#01cdfe;position:relative;max-width:680px;margin:6px 0 12px}
+.ae-fortune.is-docked{position:absolute;left:0;right:0;z-index:51;max-width:none;margin:0}
+.ae-fortune-anchor{min-height:6px}
+.ae-bandit{position:relative;display:flex;align-items:center;gap:8px;height:34px;padding:0 44px 0 6px;border-radius:10px;background:linear-gradient(180deg,color-mix(in srgb,var(--n) 16%,#0b0616),#07040f);box-shadow:0 0 0 1px color-mix(in srgb,var(--p) 75%,transparent),0 0 12px color-mix(in srgb,var(--p) 40%,transparent),inset 0 1px 0 rgba(255,255,255,.16)}
+.ae-fortune.is-docked .ae-bandit{height:30px;border-radius:0;padding-right:40px;box-shadow:0 1px 0 color-mix(in srgb,var(--p) 75%,transparent),0 6px 14px -6px color-mix(in srgb,var(--p) 45%,transparent),inset 0 1px 0 rgba(255,255,255,.08);background:linear-gradient(180deg,color-mix(in srgb,var(--n) 10%,var(--background-primary)),color-mix(in srgb,var(--n) 4%,#07040f))}
+.ae-bandit::before{content:"";position:absolute;left:8px;right:8px;bottom:0;height:2px;pointer-events:none;background:repeating-linear-gradient(90deg,#fffbe0 0 2px,transparent 2px 9px);filter:drop-shadow(0 0 2px #ffd36e) drop-shadow(0 0 4px var(--p));opacity:.85}
+.ae-bandit-sign{flex:0 0 auto;padding:0 6px;font:700 .68em/1 var(--font-monospace);letter-spacing:.26em;color:#fff;text-shadow:0 0 3px #fff,0 0 8px var(--p),0 0 16px var(--p)}
+.ae-bandit-row{flex:1;min-width:0;display:flex;height:22px;border-radius:6px;overflow:hidden;background:#000;box-shadow:inset 0 0 0 1px #2a1f3a,0 0 0 1px color-mix(in srgb,var(--c) 40%,transparent)}
+.ae-reel{flex:1;min-width:0;position:relative;display:flex;align-items:center;gap:6px;padding:0 8px;overflow:hidden;cursor:pointer;background:linear-gradient(180deg,#0d0717,#24143f 50%,#0d0717)}
+.ae-reel+.ae-reel{border-left:1px solid #2a1f3a}
+.ae-reel::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.5),transparent 35%,transparent 65%,rgba(0,0,0,.5))}
+.ae-reel-k{flex:0 0 auto;font:700 .58em/1 var(--font-monospace);letter-spacing:.16em;text-transform:uppercase;color:var(--c);text-shadow:0 0 5px var(--c)}
+.ae-reel-v{flex:1;min-width:0;font-size:.78em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#f4eefe;text-shadow:0 0 5px color-mix(in srgb,var(--p) 55%,transparent)}
+.ae-reel.is-spin .ae-reel-v{animation:ae-reel-roll .12s linear infinite;filter:blur(1px)}
+.ae-reel.is-land .ae-reel-v{animation:ae-reel-land .35s cubic-bezier(.3,1.6,.5,1)}
+@keyframes ae-reel-roll{from{transform:translateY(-70%)}to{transform:translateY(70%)}}
+@keyframes ae-reel-land{0%{transform:translateY(-50%)}100%{transform:none}}
+/* The lever, 2.5D: a chrome socket, an arm that tips toward you in perspective, a lit ball. */
+.ae-lever{position:absolute;right:8px;bottom:5px;width:28px;height:50px;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;cursor:pointer;perspective:120px}
+.ae-fortune.is-docked .ae-lever{right:14px;bottom:2px;transform:scale(.72);transform-origin:50% 100%}
+.ae-lever-socket{position:absolute;left:3px;bottom:0;width:22px;height:12px;border-radius:50%;background:radial-gradient(ellipse at 50% 35%,#f4f4ff,#8a8a99 45%,#2a2436 75%);box-shadow:0 2px 4px #000,0 0 6px color-mix(in srgb,var(--n) 50%,transparent)}
+.ae-lever-arm{position:absolute;left:0;right:0;bottom:6px;height:44px;transform-origin:50% 100%;transform:rotateX(14deg);transition:transform .16s cubic-bezier(.5,0,.6,1);transform-style:preserve-3d}
+.ae-lever-stick{position:absolute;left:12px;bottom:0;width:4px;height:32px;border-radius:2px;background:linear-gradient(90deg,#5d5d6c,#fff 45%,#7a7a8a)}
+.ae-lever-ball{position:absolute;left:5px;top:0;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 34% 30%,#fff 0 12%,var(--p) 42%,#6d0b4c 88%);box-shadow:0 0 8px var(--p),0 0 18px color-mix(in srgb,var(--p) 55%,transparent),inset -2px -3px 4px rgba(0,0,0,.35)}
+.ae-lever:hover .ae-lever-ball{box-shadow:0 0 10px var(--p),0 0 26px var(--p),inset -2px -3px 4px rgba(0,0,0,.35)}
+.ae-lever.is-pulled .ae-lever-arm{transform:rotateX(-150deg)}
+/* The panel that drops from the strip: the menu, then whatever has been revealed. */
+.ae-fortune-panel{display:grid;grid-template-rows:0fr;transition:grid-template-rows .45s cubic-bezier(.2,.9,.3,1)}
+.ae-fortune.is-open .ae-fortune-panel{grid-template-rows:1fr}
+.ae-fortune-inner{min-height:0;overflow:hidden;position:relative;background:linear-gradient(180deg,color-mix(in srgb,var(--n) 9%,rgba(10,6,20,.94)),rgba(7,4,15,.96));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:0 0 12px 12px;box-shadow:0 10px 24px -8px #000,0 1px 0 color-mix(in srgb,var(--p) 40%,transparent) inset}
+.ae-fortune.is-docked .ae-fortune-inner{max-height:60vh;overflow:auto}
+.ae-fortune.is-open .ae-fortune-inner{padding:12px 14px 10px}
+.ae-fortune-menu,.ae-fortune-stage{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ae-fortune-tile{min-width:0;height:auto!important;display:block!important;text-align:left;padding:8px 12px!important;border-radius:9px!important;cursor:pointer;color:#f4eefe!important;background:linear-gradient(180deg,#1d1033,#0d0717)!important;box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent),0 0 10px color-mix(in srgb,var(--c) 18%,transparent)!important;transition:box-shadow .2s,transform .2s}
+.ae-fortune-tile:hover{transform:translateY(-1px);box-shadow:0 0 0 1px var(--p),0 0 16px color-mix(in srgb,var(--p) 45%,transparent)!important}
+.ae-fortune-tile-n{font:700 .78em/1.3 var(--font-monospace);letter-spacing:.14em;text-transform:uppercase;color:var(--c);text-shadow:0 0 6px var(--c)}
+.ae-fortune-tile-h{font-size:.78em;opacity:.75}
+.ae-fortune-tile.is-got .ae-fortune-tile-h::after{content:" · drawn ✓"}
+.ae-fortune-stage{align-items:start;justify-items:center}
+.ae-fortune-slot.is-tarot{grid-column:1}.ae-fortune-slot.is-eight{grid-column:2}.ae-fortune-slot.is-cookie{grid-column:3}
+.ae-fortune-slot{display:none;flex-direction:column;align-items:center;gap:6px;width:170px}
+.ae-fortune-slot.is-shown{display:flex;margin-top:12px;animation:ae-slot-in .5s cubic-bezier(.2,.9,.3,1.1) both}
+@keyframes ae-slot-in{from{opacity:0;transform:translateY(-16px)}to{opacity:1;transform:none}}
+.ae-fortune-read{text-align:center;font-size:.84em;color:#e9e2f7}
+.ae-fortune-read b{display:block;color:var(--p);font-weight:600;text-shadow:0 0 6px color-mix(in srgb,var(--p) 50%,transparent)}
+.ae-fortune-scene{position:relative;width:150px;border-radius:8px;overflow:hidden;box-shadow:0 0 0 1px color-mix(in srgb,var(--n) 60%,transparent),0 0 16px color-mix(in srgb,var(--n) 35%,transparent)}
+.ae-fortune-scene canvas{display:block;width:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+.ae-fortune-line{opacity:0;transition:opacity .6s}.ae-fortune-line.is-on{opacity:1}
+.ae-fortune-say{position:absolute;left:8px;right:8px;bottom:8px;padding:6px 8px;border-radius:6px;text-align:center;font-size:.76em;line-height:1.25;opacity:0;transform:translateY(6px);transition:opacity .5s,transform .5s}
+.ae-fortune-say.is-eight{color:#dff4ff;background:rgba(10,20,60,.82);box-shadow:0 0 10px color-mix(in srgb,var(--c) 50%,transparent);text-shadow:0 0 6px var(--c)}
+.ae-fortune-say.is-cookie{color:#3a2a10;background:#fbf6e6;box-shadow:0 0 10px rgba(255,211,110,.5);font-family:var(--font-monospace)}
+.ae-fortune-say.is-on{opacity:1;transform:none}
+.ae-fortune-grab{display:flex;justify-content:center;padding:10px 0 2px;cursor:grab;touch-action:none}
+.ae-fortune-grab:active{cursor:grabbing}
+.ae-fortune-grab-pill{width:46px;height:5px;border-radius:3px;background:linear-gradient(90deg,var(--c),var(--p));box-shadow:0 0 8px var(--p);transition:width .2s,box-shadow .2s}
+.ae-fortune-grab:hover .ae-fortune-grab-pill{width:64px;box-shadow:0 0 12px var(--p),0 0 20px var(--c)}
+.ae-fortune-inner{transition:transform .35s cubic-bezier(.3,1.5,.5,1)}
+.ae-fortune-inner.is-dragging{transition:none}
+.ae-tarot-card{position:relative;isolation:isolate;width:150px;padding:6px;border-radius:10px;background:#f4f1fb;cursor:pointer;box-shadow:0 0 0 1px color-mix(in srgb,var(--interactive-accent) 60%,transparent),0 0 22px color-mix(in srgb,var(--interactive-accent) 45%,transparent);transition:transform .5s ease}
+.ae-tarot-card img{display:block;width:100%;aspect-ratio:100/172;border-radius:5px;image-rendering:pixelated;image-rendering:crisp-edges}
+.ae-tarot-card::after{content:"";position:absolute;inset:6px;border-radius:5px;background:linear-gradient(160deg,var(--interactive-accent),#ff71ce 55%,#01cdfe);mix-blend-mode:color;opacity:.55;pointer-events:none}
+.ae-tarot-card.is-rev{transform:rotate(180deg)}
+.ae-tarot-card canvas.ae-tarot-3d{display:none;width:100%;border-radius:5px 5px 0 0;image-rendering:pixelated;image-rendering:crisp-edges}
+.ae-tarot-plate{display:none;padding:5px 2px 2px;text-align:center;font:700 .66em/1.1 var(--font-monospace);letter-spacing:.1em;color:#2a1a4a}
+.ae-tarot-card.is-3d canvas.ae-tarot-3d,.ae-tarot-card.is-3d .ae-tarot-plate{display:block}
+.ae-tarot-card.is-3d img,.ae-tarot-card.is-3d::after{display:none}
+.ae-tarot-card.is-scene{cursor:default}
+.ae-fortune-over{position:absolute;left:6px;top:6px;width:calc(100% - 12px);pointer-events:none}
+@media (max-width:520px){.ae-bandit-sign,.ae-reel-k{display:none}.ae-fortune-slot{width:100%}.ae-fortune-slot .ae-tarot-card{width:100%}}
+`;
+// ── Tarot in pseudo-3D (b1u 2026-12-05: "it really only has to resemble ps2/gamecube, heck, gameboy") ──
+// A tiny software renderer: low-poly marble models built from primitives (surfaces of revolution, tori, boxes, star
+// prisms), flat-shaded on a 96-px canvas and scaled up with crisp pixels. Vertices snap to whole pixels, so the
+// model wobbles a little as it turns, as on a PS1. Faces are painted far to near; parts marked "glow" (stars,
+// halos, crowns) take the live accent. No engine and nothing fetched. Click the card to see the 1909 art.
+const AE3 = (() => {
+  const mesh = (v = [], f = [], g = []) => ({ v, f, g });
+  function lathe(profile, seg = 10, phase = 0, glow = 0) {
+    const m = mesh();
+    for (const [r, y] of profile) for (let j = 0; j < seg; j++) { const a = phase + (j / seg) * Math.PI * 2; m.v.push([r * Math.cos(a), y, r * Math.sin(a)]); }
+    for (let i = 0; i < profile.length - 1; i++) for (let j = 0; j < seg; j++) {
+      const a = i * seg + j, b = i * seg + ((j + 1) % seg), c = a + seg, d = b + seg;
+      m.f.push([a, b, d], [a, d, c]); m.g.push(glow, glow);
+    }
+    return m;
+  }
+  const sphere = (r = 1, n = 6, seg = 8, glow = 0) => lathe(Array.from({ length: n + 1 }, (_, i) => [r * Math.sin((i / n) * Math.PI), -r * Math.cos((i / n) * Math.PI)]), seg, 0, glow);
+  const cyl = (r, h, seg = 8, glow = 0) => lathe([[0, -h / 2], [r, -h / 2], [r, h / 2], [0, h / 2]], seg, 0, glow);
+  const cone = (r, h, seg = 6, glow = 0) => lathe([[0, 0], [r, 0], [0, h]], seg, 0, glow);
+  const box = (sx, sy, sz, glow = 0) => xf(lathe([[0, -1], [Math.SQRT2, -1], [Math.SQRT2, 1], [0, 1]], 4, Math.PI / 4, glow), { s: [sx / 2, sy / 2, sz / 2] });
+  function torus(R, r, seg = 12, sides = 5, a0 = 0, a1 = Math.PI * 2, glow = 0) {
+    const m = mesh(), closed = a1 - a0 >= Math.PI * 2 - 1e-6, us = closed ? seg : seg + 1;
+    for (let i = 0; i < us; i++) { const u = a0 + (i / seg) * (a1 - a0); for (let j = 0; j < sides; j++) { const w = (j / sides) * Math.PI * 2, rr = R + r * Math.cos(w); m.v.push([rr * Math.cos(u), rr * Math.sin(u), r * Math.sin(w)]); } }
+    for (let i = 0; i < seg; i++) for (let j = 0; j < sides; j++) {
+      const i2 = closed ? (i + 1) % seg : i + 1, a = i * sides + j, b = i * sides + ((j + 1) % sides), c = i2 * sides + j, d = i2 * sides + ((j + 1) % sides);
+      m.f.push([a, b, d], [a, d, c]); m.g.push(glow, glow);
+    }
+    return m;
+  }
+  function star(n = 5, ro = 1, ri = 0.45, depth = 0.2, glow = 1) {
+    const m = mesh(), pts = [];
+    for (let i = 0; i < n * 2; i++) { const a = Math.PI / 2 + (i / (n * 2)) * Math.PI * 2, r = i % 2 ? ri : ro; pts.push([r * Math.cos(a), r * Math.sin(a)]); }
+    const k = pts.length;
+    m.v.push([0, 0, depth / 2], [0, 0, -depth / 2]);
+    for (const [x, y] of pts) m.v.push([x, y, depth / 2]);
+    for (const [x, y] of pts) m.v.push([x, y, -depth / 2]);
+    for (let i = 0; i < k; i++) {
+      const a = 2 + i, b = 2 + ((i + 1) % k), c = 2 + k + i, d = 2 + k + ((i + 1) % k);
+      m.f.push([0, a, b], [1, d, c], [a, c, d], [a, d, b]); m.g.push(glow, glow, glow, glow);
+    }
+    return m;
+  }
+  function xf(m, { s = 1, r = [0, 0, 0], t = [0, 0, 0] } = {}) {
+    const [sx, sy, sz] = Array.isArray(s) ? s : [s, s, s];
+    const [ax, ay, az] = r, cx = Math.cos(ax), snx = Math.sin(ax), cy = Math.cos(ay), sny = Math.sin(ay), cz = Math.cos(az), snz = Math.sin(az);
+    return mesh(m.v.map(([x, y, z]) => {
+      x *= sx; y *= sy; z *= sz;
+      [y, z] = [y * cx - z * snx, y * snx + z * cx];
+      [x, z] = [x * cy + z * sny, -x * sny + z * cy];
+      [x, y] = [x * cz - y * snz, x * snz + y * cz];
+      return [x + t[0], y + t[1], z + t[2]];
+    }), m.f, m.g);
+  }
+  function merge(...ms) {
+    const out = mesh();
+    for (const m of ms) { const o = out.v.length; out.v.push(...m.v); out.f.push(...m.f.map((f) => f.map((i) => i + o))); out.g.push(...m.g); }
+    return out;
+  }
+  const glowOf = (m) => mesh(m.v, m.f, m.g.map(() => 1));
+
+  // Parts.
+  // A classical bust: a small plinth, broad flattened shoulders, a neck, an oval head with a nose and a hair band.
+  const bust = () => merge(
+    lathe([[0, -1], [0.34, -1], [0.34, -0.92], [0.2, -0.86], [0.16, -0.74], [0, -0.74]], 8),
+    xf(lathe([[0, -0.76], [0.3, -0.74], [0.62, -0.6], [0.72, -0.42], [0.66, -0.24], [0.4, -0.1], [0.16, -0.05], [0, -0.04]], 10), { s: [1.25, 1, 0.55] }),
+    xf(cyl(0.14, 0.26, 7), { t: [0, 0.02, 0] }),
+    xf(sphere(0.3, 6, 9), { s: [0.9, 1.2, 1], t: [0, 0.4, 0] }),
+    xf(box(0.08, 0.17, 0.14), { t: [0, 0.38, 0.28] }),
+    xf(torus(0.26, 0.07, 10, 4), { r: [Math.PI / 2 - 0.25, 0, 0], t: [0, 0.6, -0.04] }),
+  );
+  const column = (h = 2) => lathe([[0, -h / 2], [0.32, -h / 2], [0.32, -h / 2 + 0.1], [0.2, -h / 2 + 0.16], [0.2, h / 2 - 0.16], [0.32, h / 2 - 0.1], [0.32, h / 2], [0, h / 2]], 8);
+  const goblet = () => lathe([[0, -0.6], [0.3, -0.6], [0.3, -0.54], [0.06, -0.48], [0.05, -0.1], [0.12, -0.02], [0.34, 0.16], [0.38, 0.42], [0.34, 0.6], [0, 0.52]], 9);
+  const wand = () => merge(cyl(0.06, 1.5, 6), xf(cone(0.09, 0.22, 5, 1), { r: [0, 0, 0.8], t: [0.05, 0.4, 0] }), xf(cone(0.09, 0.22, 5, 1), { r: [0, 0, -0.8], t: [-0.05, 0.1, 0] }));
+  const sword = () => merge(xf(box(0.14, 1.2, 0.04), { t: [0, 0.25, 0] }), xf(cone(0.1, 0.18, 4), { s: [0.7, 1, 0.2], t: [0, 0.85, 0] }), xf(box(0.5, 0.07, 0.08), { t: [0, -0.37, 0] }), xf(cyl(0.05, 0.36, 6), { t: [0, -0.58, 0] }), xf(sphere(0.08, 3, 6, 1), { t: [0, -0.8, 0] }));
+  const pentacle = () => merge(xf(cyl(0.5, 0.07, 12), { r: [Math.PI / 2, 0, 0] }), xf(star(5, 0.4, 0.17, 0.12), { t: [0, 0, 0.06] }));
+  const SUIT = { wands: wand, cups: goblet, swords: sword, pentacles: pentacle };
+
+  // One model per major; the minors arrange their suit's object by count, and courts pair it with a bust.
+  const R = Math.PI;
+  const MAJOR = [
+    () => merge(xf(bust(), { s: 0.9, t: [0, -0.15, 0] }), xf(cyl(0.05, 2, 6), { r: [0, 0, 0.6], t: [0.3, 0.1, -0.3] }), xf(sphere(0.2, 4, 7), { t: [0.85, 0.9, -0.3] }), xf(sphere(0.18, 4, 8, 1), { t: [-0.75, 1.05, 0] })),   // Fool
+    () => merge(xf(bust(), { s: 0.9, t: [0, -0.25, 0] }), xf(glowOf(torus(0.2, 0.05, 10, 4)), { t: [-0.2, 0.75, 0] }), xf(glowOf(torus(0.2, 0.05, 10, 4)), { t: [0.2, 0.75, 0] })),                 // Magician
+    () => merge(xf(column(2.2), { t: [-0.75, 0, 0] }), xf(column(2.2), { t: [0.75, 0, 0] }), xf(bust(), { s: 0.7, t: [0, -0.25, 0] }), xf(torus(0.2, 0.06, 10, 4, R * 0.25, R * 1.25, 1), { t: [0, 0.55, 0.1] })), // Priestess
+    () => merge(xf(bust(), { s: 0.95, t: [0, -0.2, 0] }), ...Array.from({ length: 7 }, (_, i) => xf(cone(0.06, 0.2, 4, 1), { t: [0.26 * Math.cos((i / 7) * R * 2), 0.68, 0.26 * Math.sin((i / 7) * R * 2)] }))), // Empress
+    () => merge(xf(box(1.3, 0.9, 0.9), { t: [0, -0.75, -0.1] }), xf(box(1.3, 1.4, 0.2), { t: [0, 0, -0.5] }), xf(bust(), { s: 0.7, t: [0, 0.1, 0] }), xf(cone(0.12, 0.25, 4, 1), { t: [0, 0.65, 0] })),     // Emperor
+    () => merge(xf(bust(), { s: 0.85, t: [0, -0.35, 0] }), ...[0, 1, 2].map((i) => xf(torus(0.28 - i * 0.06, 0.05, 10, 4, 0, R * 2, 1), { r: [R / 2, 0, 0], t: [0, 0.42 + i * 0.14, 0] }))),            // Hierophant
+    () => merge(xf(bust(), { s: 0.75, r: [0, 0.5, 0], t: [-0.5, -0.25, 0] }), xf(bust(), { s: 0.75, r: [0, -0.5, 0], t: [0.5, -0.25, 0] }), xf(sphere(0.2, 4, 8, 1), { t: [0, 0.85, 0] })),                 // Lovers
+    () => merge(xf(box(1.2, 0.6, 0.8), { t: [0, -0.3, 0] }), xf(torus(0.38, 0.07, 12, 4), { r: [0, R / 2, 0], t: [-0.65, -0.55, 0] }), xf(torus(0.38, 0.07, 12, 4), { r: [0, R / 2, 0], t: [0.65, -0.55, 0] }), xf(bust(), { s: 0.55, t: [0, 0.45, 0] }), xf(star(6, 0.18, 0.08, 0.06), { t: [0, 1.05, 0] })), // Chariot
+    () => merge(xf(bust(), { s: 0.9, t: [0, -0.3, 0] }), xf(glowOf(torus(0.17, 0.045, 10, 4)), { t: [-0.17, 0.6, 0] }), xf(glowOf(torus(0.17, 0.045, 10, 4)), { t: [0.17, 0.6, 0] })),                     // Strength
+    () => merge(xf(cyl(0.05, 2.2, 6), { t: [-0.55, 0, 0] }), xf(lathe([[0, -0.2], [0.16, -0.2], [0.2, 0], [0.16, 0.2], [0, 0.3]], 6), { t: [0.4, 0.3, 0] }), xf(star(6, 0.12, 0.05, 0.06), { t: [0.4, 0.3, 0.12] }), xf(bust(), { s: 0.65, t: [-0.05, -0.4, -0.2] })), // Hermit
+    () => merge(torus(0.85, 0.08, 16, 4), ...Array.from({ length: 4 }, (_, i) => xf(cyl(0.04, 1.7, 5), { r: [0, 0, (i / 4) * R] })), xf(sphere(0.16, 4, 8, 1), {})),                                 // Wheel
+    () => merge(xf(column(1.6), { t: [0, -0.3, 0] }), xf(box(1.6, 0.06, 0.06), { t: [0, 0.5, 0] }), ...[-1, 1].map((k) => xf(lathe([[0, 0], [0.25, 0.02], [0.3, 0.12], [0, 0.1]], 8, 0, 1), { t: [k * 0.75, 0, 0] })), ...[-1, 1].map((k) => xf(cyl(0.015, 0.5, 4), { t: [k * 0.75, 0.25, 0] }))), // Justice
+    () => merge(xf(bust(), { s: 0.9, r: [0, 0, R], t: [0, -0.1, 0] }), xf(box(1.4, 0.1, 0.1), { t: [0, 1, 0] }), xf(torus(0.25, 0.05, 10, 4, 0, R * 2, 1), { t: [0, -0.85, 0] })),                     // Hanged Man
+    () => merge(xf(cyl(0.05, 2.2, 6), { r: [0, 0, 0.15] }), xf(torus(0.55, 0.06, 10, 4, R * 0.1, R * 0.9), { s: [1, 0.5, 1], t: [-0.45, 0.95, 0] }), xf(sphere(0.32, 4, 8), { s: [1, 1.1, 0.9], t: [0.5, -0.6, 0] }), xf(box(0.08, 0.08, 0.05, 1), { t: [0.4, -0.55, 0.28] }), xf(box(0.08, 0.08, 0.05, 1), { t: [0.6, -0.55, 0.28] })), // Death
+    () => merge(xf(goblet(), { r: [0, 0, 0.35], t: [-0.5, 0.2, 0] }), xf(goblet(), { r: [0, 0, -0.35], t: [0.5, -0.35, 0] }), ...[0, 1, 2, 3].map((i) => xf(sphere(0.06, 3, 5, 1), { t: [-0.3 + i * 0.2, 0.25 - i * 0.18, 0.05] }))), // Temperance
+    () => merge(xf(bust(), { s: 0.95, t: [0, -0.2, 0] }), xf(cone(0.09, 0.42, 5), { r: [0, 0, 0.45], t: [-0.2, 0.62, 0] }), xf(cone(0.09, 0.42, 5), { r: [0, 0, -0.45], t: [0.2, 0.62, 0] }), xf(star(5, 0.16, 0.07, 0.05), { r: [0, 0, R], t: [0, 1.05, 0] })), // Devil
+    () => merge(lathe([[0, -1.1], [0.42, -1.1], [0.38, 0.55], [0.46, 0.6], [0.46, 0.75], [0, 0.75]], 8), xf(cone(0.5, 0.5, 8), { r: [0, 0, 0.6], t: [0.45, 1.0, 0] }), xf(glowOf(cone(0.08, 0.6, 3)), { r: [0, 0, R + 0.3], t: [-0.3, 1.3, 0] })), // Tower
+    () => merge(star(8, 0.8, 0.3, 0.25), ...[[-0.8, 0.9], [0.85, 0.75], [-0.7, -0.85], [0.75, -0.9]].map(([x, y]) => xf(star(8, 0.15, 0.06, 0.05), { t: [x, y, 0] }))),                                  // Star
+    () => merge(xf(torus(0.6, 0.18, 14, 5, R * 0.35, R * 1.65, 1), { s: [1, 1, 0.6], t: [0.1, 0.45, 0] }), xf(column(1), { s: 0.8, t: [-0.75, -0.75, 0] }), xf(column(1), { s: 0.8, t: [0.75, -0.75, 0] })), // Moon
+    () => merge(sphere(0.6, 6, 10, 1), ...Array.from({ length: 12 }, (_, i) => xf(cone(0.1, 0.38, 4, 1), { r: [0, 0, (i / 12) * R * 2 - R / 2], t: [0.7 * Math.cos((i / 12) * R * 2), 0.7 * Math.sin((i / 12) * R * 2), 0] }))), // Sun
+    () => merge(xf(lathe([[0, -0.9], [0.06, -0.9], [0.06, 0.4], [0.32, 0.85], [0, 0.8]], 8), { r: [0, 0, -0.5], t: [0.1, 0.2, 0] }), xf(bust(), { s: 0.55, t: [-0.55, -0.6, 0] }), xf(bust(), { s: 0.55, t: [0.5, -0.65, 0] })), // Judgement
+    () => merge(xf(torus(0.85, 0.12, 18, 4), { s: [0.75, 1, 1] }), xf(sphere(0.38, 5, 9, 1), {}), ...[[-0.85, 1], [0.85, 1], [-0.85, -1], [0.85, -1]].map(([x, y]) => xf(sphere(0.12, 3, 6), { t: [x, y, 0] }))), // World
+  ];
+  function model(card) {
+    const m = /^m(\d\d)$/.exec(card.id);
+    if (m) return MAJOR[+m[1]]();
+    const [, suit, n] = /^([a-z]+)(\d\d)$/.exec(card.id), k = +n, obj = SUIT[suit];
+    if (k > 10) return merge(xf(bust(), { s: 0.8, t: [-0.3, -0.3, 0] }), xf(obj(), { s: 0.8, r: [0, 0, -0.3], t: [0.6, 0, 0.2] }), ...(k >= 13 ? [xf(star(5, 0.14, 0.06, 0.05), { t: [-0.3, 0.45, 0] })] : []));
+    if (k === 1) return xf(obj(), { s: 1.3 });
+    const s = k <= 3 ? 0.95 : k <= 6 ? 0.75 : 0.62, rad = k <= 3 ? 0.6 : 0.85;
+    return merge(...Array.from({ length: k }, (_, i) => { const a = (i / k) * Math.PI * 2; return xf(obj(), { s, t: [rad * Math.cos(a), 0, rad * Math.sin(a)] }); }));
+  }
+
+  const MATS = { 2: [38, 34, 52], 3: [245, 243, 255], 4: [222, 164, 84], 5: [252, 248, 232] };
+  const MARBLE = [[22, 12, 40], [78, 64, 116], [150, 136, 190], [214, 206, 232], [250, 248, 255]];
+  function rgbOf(css) {
+    const c = document.createElement("canvas").getContext("2d");
+    c.fillStyle = "#7088e8"; c.fillStyle = css || "#7088e8";
+    const h = c.fillStyle;
+    if (h.startsWith("#")) return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    return (h.match(/\d+/g) || [112, 136, 232]).slice(0, 3).map(Number);
+  }
+  // Draws one frame: vapor sky, striped sun, a perspective grid that scrolls, and the model turned by `t`.
+  // The 8-ball's window, drawn over the model before the final pass: glass onto dark-blue liquid that swirls and
+  // carries bubbles, and a die that rises from the depths, glowing from inside, until it presses against the glass
+  // with the answer printed on its face (white capitals laid out to the triangle's shape).
+  function drawWindow(ctx, wv, t, accent) {
+    const { x, y, r, face, rise, wob, say } = wv;
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(Math.max(0.05, face), 1);
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.clip();
+    const liq = ctx.createRadialGradient(0, -r * 0.2, r * 0.1, 0, 0, r);
+    liq.addColorStop(0, "#0a1d6e"); liq.addColorStop(0.6, "#06104a"); liq.addColorStop(1, "#010418");
+    ctx.fillStyle = liq; ctx.fillRect(-r, -r, r * 2, r * 2);
+    // Swirl: faint arcs turning at different speeds.
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 4; i++) {
+      ctx.strokeStyle = `rgba(60,120,255,${0.18 - i * 0.03})`;
+      ctx.beginPath(); ctx.arc(0, 0, r * (0.35 + i * 0.17), t * (0.6 + i * 0.25) + i, t * (0.6 + i * 0.25) + i + 1.6); ctx.stroke();
+    }
+    // Inner glow where the die is.
+    const s = r * 0.88 * (0.45 + rise * 0.55), gA = 0.1 + rise * 0.3;
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+    glow.addColorStop(0, `rgba(${accent},${gA})`); glow.addColorStop(0.5, `rgba(1,205,254,${gA * 0.4})`); glow.addColorStop(1, "rgba(1,205,254,0)");
+    ctx.fillStyle = glow; ctx.fillRect(-r, -r, r * 2, r * 2);
+    // The die: a triangle pointing down, its centroid at the centre.
+    ctx.save();
+    ctx.translate((wv.dx || 0) * r, (wv.dy || 0) * r); ctx.rotate(wob);
+    const Ht = s * 1.5, L = Ht / (Math.sqrt(3) / 2);
+    const top = -Ht / 3, bot = (2 * Ht) / 3;
+    ctx.beginPath(); ctx.moveTo(-L / 2, top); ctx.lineTo(L / 2, top); ctx.lineTo(0, bot); ctx.closePath();
+    const dg = ctx.createLinearGradient(0, top, 0, bot);
+    const al = 0.3 + rise * 0.7;
+    dg.addColorStop(0, `rgba(36,52,190,${al})`); dg.addColorStop(1, `rgba(12,18,96,${al})`);
+    ctx.fillStyle = dg; ctx.shadowColor = "#01cdfe"; ctx.shadowBlur = 2 + rise * 4; ctx.fill(); ctx.shadowBlur = 0;
+    ctx.strokeStyle = `rgba(110,210,255,${al})`; ctx.lineWidth = 1; ctx.stroke();   // the die's lit edge
+    ctx.restore();
+    // Bubbles rising through the liquid.
+    for (let i = 0; i < 6; i++) {
+      const bx = Math.sin(i * 12.9) * r * 0.7, by = r - (((t * (8 + i * 3)) + i * 17) % (r * 2));
+      ctx.fillStyle = "rgba(160,200,255,0.35)"; ctx.beginPath(); ctx.arc(bx + Math.sin(t * 2 + i) * 2, by, 0.8 + (i % 3) * 0.4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    // Glass: a rim, a soft highlight arc and a hard glint.
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(Math.max(0.05, face), 1);
+    ctx.strokeStyle = "rgba(180,200,255,0.35)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, r * 0.82, Math.PI * 1.1, Math.PI * 1.45); ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,0.8)"; ctx.fillRect(-r * 0.5, -r * 0.62, 1.5, 1.5);
+    ctx.restore();
+  }
+  // The answer printed on the die, drawn after the final pass so the letters stay crisp: greedy lines whose width
+  // follows the triangle's narrowing, the type shrinking until every word fits (and at the floor, the full width).
+  function drawAnswer(ctx, wv) {
+    const { x, y, r, face, rise, wob, say } = wv;
+    if (!say || rise <= 0.5 || face < 0.6) return;
+    const s = r * 0.88 * (0.45 + rise * 0.55), Ht = s * 1.5, L = Ht / (Math.sqrt(3) / 2), top = -Ht / 3, bot = (2 * Ht) / 3;
+    ctx.save(); ctx.translate(x, y); ctx.scale(face, 1);
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.clip();   // never outside the window
+    ctx.translate((wv.dx || 0) * r, (wv.dy || 0) * r); ctx.rotate(wob);
+    const words = say.toUpperCase().split(" ");
+    const layout = (size, shaped, start = top + size * 0.8) => {
+      ctx.font = `700 ${size}px ui-monospace, Consolas, "DejaVu Sans Mono", monospace`;
+      const lines = []; let i = 0, yy = start;
+      while (i < words.length) {
+        const wAt = shaped ? (L * (bot - (yy + size / 2)) / Ht) * 0.92 : L * 0.8;
+        let cur = words[i];
+        if (shaped && ctx.measureText(cur).width > wAt) return null;
+        while (i + 1 < words.length && ctx.measureText(cur + " " + words[i + 1]).width <= wAt) cur += " " + words[++i];
+        lines.push([cur, yy]); i++; yy += size * 1.25;
+      }
+      return shaped && yy - size > bot - size * 0.6 ? null : lines;
+    };
+    let size = 6, lines = null;
+    for (; size >= 3 && !lines; size -= 0.25) lines = layout(size, true);
+    if (!lines) { size = 3; lines = layout(3, false); } else {
+      size += 0.25;
+      // Centre the block around a point a little above the centroid, stepping the type down until it fits there.
+      for (let sz = size; sz >= 3; sz -= 0.25) {
+        let cand = layout(sz, true); if (!cand) continue;
+        for (let pass = 0; pass < 2 && cand; pass++) {
+          const start = Math.max(top + sz * 0.8, -Ht * 0.04 - ((cand.length - 1) * sz * 1.25) / 2);
+          cand = layout(sz, true, start);
+        }
+        if (cand) { lines = cand; size = sz; break; }
+      }
+    }
+    ctx.font = `700 ${size}px ui-monospace, Consolas, "DejaVu Sans Mono", monospace`;
+    ctx.fillStyle = `rgba(255,255,255,${(rise - 0.5) * 2})`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    for (const [l, yy] of lines) ctx.fillText(l, 0, yy);
+    ctx.restore();
+  }
+  function frame(ctx, W, H, m, t, accent, tex, pose) {
+    const hz = Math.round(H * 0.62);
+    const sky = ctx.createLinearGradient(0, 0, 0, hz);
+    sky.addColorStop(0, `rgb(${accent})`); sky.addColorStop(0.7, "#ff71ce"); sky.addColorStop(1, "#ffb3e6");
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, hz);
+    ctx.fillStyle = "#ffd36e";
+    for (let y = hz - 22; y < hz; y++) { const dy = hz - 4 - y, w = Math.sqrt(Math.max(0, 22 * 22 - dy * dy)); if (y > hz - 12 && y % 3 === 0) continue; ctx.fillRect(Math.round(W / 2 - w), y, Math.round(w * 2), 1); }
+    ctx.fillStyle = "#14002a"; ctx.fillRect(0, hz, W, H - hz);
+    ctx.fillStyle = "#01cdfe";
+    const scroll = (t * 0.35) % 1;
+    for (let i = 0; i < 8; i++) { const u = (i + scroll) / 8, y = Math.round(hz + (H - hz) * u * u); ctx.fillRect(0, y, W, 1); }
+    ctx.globalAlpha = 0.8;
+    for (let i = -6; i <= 6; i++) { ctx.beginPath(); ctx.moveTo(W / 2 + 0.5, hz); ctx.lineTo(W / 2 + i * 22, H); ctx.strokeStyle = "#01cdfe"; ctx.lineWidth = 1; ctx.stroke(); }
+    ctx.globalAlpha = 1;
+    // A halo behind the model (the 8-ball's glow), pulsing.
+    if (pose?.halo) {
+      const hx = W / 2 + (pose.ox ?? 0), hy = H * 0.44 + (pose.oy ?? 0), hr = W * pose.halo * (1 + Math.sin(t * 3) * 0.06);
+      const g = ctx.createRadialGradient(hx, hy, hr * 0.42, hx, hy, hr);
+      g.addColorStop(0, `rgba(${accent},1)`); g.addColorStop(0.35, "rgba(1,205,254,0.6)"); g.addColorStop(1, "rgba(255,113,206,0)");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    }
+    // Model: turn, tilt, bob; project with perspective; snap to pixels; paint far to near.
+    const ay = pose?.ay ?? t * 0.7, ax = pose?.ax ?? -0.12, D = 4.2, F = W * (pose?.zoom ?? 1.45), cx = W / 2 + (pose?.ox ?? 0), cy = H * 0.44 + (pose?.oy ?? Math.sin(t * 1.3) * 1.2);
+    const ca = Math.cos(ay), sa = Math.sin(ay), cb = Math.cos(ax), sb = Math.sin(ax);
+    const P = m.v.map(([x, y, z]) => { let X = x * ca + z * sa, Z = -x * sa + z * ca, Y = y * cb - Z * sb; Z = y * sb + Z * cb; return [X, Y, Z]; });
+    const S = P.map(([x, y, z]) => [Math.round(cx + (F * x) / (D - z)), Math.round(cy - (F * y) / (D - z))]);
+    const L = [-0.45, 0.6, 0.66], faces = [];
+    m.f.forEach((f, i) => {
+      const [a, b, c] = f.map((k) => P[k]);
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const len = Math.hypot(...n) || 1; n = n.map((q) => q / len);
+      const mid = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
+      const view = [-mid[0], -mid[1], D - mid[2]];
+      if (n[0] * view[0] + n[1] * view[1] + n[2] * view[2] < 0) n = n.map((q) => -q);
+      faces.push([mid[2], f, Math.max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]), m.g[i], n[2], i]);
+    });
+    // Rasterise into the frame's pixels with a depth buffer. Textured faces sample the card's marble art with affine
+    // (not perspective-corrected) coordinates, which is what makes PS1-era textures swim a little as models turn.
+    const img = ctx.getImageData(0, 0, W, H), px = img.data, zb = new Float32Array(W * H).fill(-1e9);
+    for (const [, f, lit, glow, nz, i] of faces) {
+      let rgb = null;
+      // Materials: 0 marble (textured when the art is loaded), 1 glow (accent), 2 gloss black, 3 white, 4 baked
+      // cookie, 5 paper.
+      if (glow === 1 && !tex) { const k = 0.55 + lit * 0.6; rgb = accent.map((c) => Math.min(255, c * k + 40)); }
+      if (glow >= 2) { const base = MATS[glow], k = 0.3 + lit * 0.95; rgb = base.map((c) => c * k); if (glow === 2 && lit > 0.86) rgb = [210, 210, 235]; }   // a specular glint on the ball
+      const shade = 0.22 + lit * 0.95, rim = nz < 0.25 && lit < 0.3;
+      if (!rgb && !tex) {
+        const idx = Math.max(0, Math.min(4, Math.round((0.25 + lit * 0.85) * 4)));
+        rgb = MARBLE[idx];
+      }
+      const [A, B, C] = f.map((k) => S[k]), [za, zbv, zc] = f.map((k) => P[k][2]);
+      let uv = m.uv ? f.map((k) => m.uv[k].slice()) : [[0, 0], [0, 0], [0, 0]];   // untextured scenes carry none
+      const us = uv.map((q) => q[0]);
+      if (Math.max(...us) - Math.min(...us) > 0.5) uv = uv.map(([u, v]) => [u < 0.5 ? u + 1 : u, v]);   // across the seam
+      const x0 = Math.max(0, Math.min(A[0], B[0], C[0])), x1 = Math.min(W - 1, Math.max(A[0], B[0], C[0]));
+      const y0 = Math.max(0, Math.min(A[1], B[1], C[1])), y1 = Math.min(H - 1, Math.max(A[1], B[1], C[1]));
+      const den = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]);
+      if (!den) continue;
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const w0 = ((B[1] - C[1]) * (x - C[0]) + (C[0] - B[0]) * (y - C[1])) / den;
+        const w1 = ((C[1] - A[1]) * (x - C[0]) + (A[0] - C[0]) * (y - C[1])) / den, w2 = 1 - w0 - w1;
+        if (w0 < -0.01 || w1 < -0.01 || w2 < -0.01) continue;
+        const z = w0 * za + w1 * zbv + w2 * zc, o = y * W + x;
+        if (z <= zb[o]) continue;
+        zb[o] = z;
+        let r, g, b2;
+        if (rgb) { [r, g, b2] = rgb; if (!glow) { r *= shade / 0.9; g *= shade / 0.9; b2 *= shade / 0.9; } }
+        else {
+          const u = w0 * uv[0][0] + w1 * uv[1][0] + w2 * uv[2][0], v = w0 * uv[0][1] + w1 * uv[1][1] + w2 * uv[2][1];
+          const tx = ((Math.floor(u * tex.w) % tex.w) + tex.w) % tex.w, ty = Math.max(0, Math.min(tex.h - 1, Math.floor(v * tex.h)));
+          const t = (ty * tex.w + tx) * 4;
+          // The art is mostly pale, so stretch its contrast, then cut dark veins through it (a warped sine in u, v).
+          const vein = Math.abs(Math.sin(u * 19 + v * 11 + Math.sin(v * 23 + u * 7) * 1.8)), k = vein < 0.12 ? 0.45 : vein < 0.25 ? 0.75 : 1;
+          const con = (c) => Math.max(0, Math.min(255, (c - 150) * 1.7 + 150)) * shade * k;
+          r = con(tex.d[t]); g = con(tex.d[t + 1]); b2 = con(tex.d[t + 2]);
+          if (glow) { const l = (r + g + b2) / 765; r = accent[0] * (0.45 + l * 1.1) + 30; g = accent[1] * (0.45 + l * 1.1) + 30; b2 = accent[2] * (0.45 + l * 1.1) + 30; }   // glowing parts: marble lit in the accent
+        }
+        if (rim && glow === 2) { r = r * 0.35 + 1 * 0.65; g = g * 0.35 + 205 * 0.65; b2 = b2 * 0.35 + 254 * 0.65; }   // the ball's neon rim
+        else if (rim && (!glow || glow >= 2)) { r = r * 0.6 + accent[0] * 0.4; g = g * 0.6 + accent[1] * 0.4; b2 = b2 * 0.6 + accent[2] * 0.4; }
+        const q = o * 4; px[q] = Math.min(255, r); px[q + 1] = Math.min(255, g); px[q + 2] = Math.min(255, b2); px[q + 3] = 255;
+      }
+    }
+    if (pose?.window) {
+      const w = pose.window; let [x, y, z] = w.at;
+      { const X = x * ca + z * sa, Z0 = -x * sa + z * ca, Y = y * cb - Z0 * sb, Z = y * sb + Z0 * cb; x = X; y = Y; z = Z; }
+      const face = -(Math.cos(ay));   // the window faces the camera when the ball has turned over
+      if (face > 0.05) {
+        ctx.putImageData(img, 0, 0);
+        w.view = { x: cx + (F * x) / (D - z), y: cy - (F * y) / (D - z), r: (w.r * F) / (D - z), face, rise: w.rise, wob: w.wob, dx: w.dx, dy: w.dy, say: w.say };
+        drawWindow(ctx, w.view, t, accent);
+        px.set(ctx.getImageData(0, 0, W, H).data);
+      } else w.view = null;
+    }
+    // Final pass, as the PS1 drew: a 4x4 ordered dither down to 15-bit colour, and faint CRT scanlines.
+    const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const q = (y * W + x) * 4, d = (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 8, line = y & 1 ? 0.88 : 1;
+      for (let c = 0; c < 3; c++) px[q + c] = Math.max(0, Math.min(255, (Math.round((px[q + c] + d) / 8) * 8) * line));
+    }
+    ctx.putImageData(img, 0, 0);
+    const tx = pose?.text;
+    if (tx?.s && tx.alpha > 0) {
+      let [x, y, z] = tx.at;
+      { const X = x * ca + z * sa, Z0 = -x * sa + z * ca, Y = y * cb - Z0 * sb, Z = y * sb + Z0 * cb; x = X; y = Y; z = Z; }
+      const px0 = cx + (F * x) / (D - z), py0 = cy - (F * y) / (D - z);
+      // Sized from the scene: the box is the surface's world width and height at its depth, so the text grows as the
+      // camera closes in and always fits (shrinking down to 4 px).
+      const ppu = F / (D - z), w = Math.min(W - 6, tx.ww * ppu), h = tx.wh * ppu;
+      ctx.save(); ctx.globalAlpha = tx.alpha; ctx.textBaseline = "middle"; ctx.fillStyle = tx.color;
+      const font = (n) => { ctx.font = `${n}px ui-monospace, Consolas, "DejaVu Sans Mono", monospace`; };
+      if (tx.marquee) {
+        const size = Math.max(4, Math.min(12, Math.floor(h * 0.62))); font(size);
+        const tw = ctx.measureText(tx.s).width, off = (t * size * 2.6) % (tw + w);
+        ctx.beginPath(); ctx.rect(px0 - w / 2, py0 - h / 2, w, h); ctx.clip();
+        ctx.fillText(tx.s, px0 + w / 2 - off, py0 + 0.5);
+      } else {
+        let size = Math.min(11, Math.floor(h / 2)), lines = [];
+        for (; size >= 4; size--) {
+          font(size); lines = []; let cur = "";
+          for (const wd of tx.s.split(" ")) { const nx = cur ? cur + " " + wd : wd; if (ctx.measureText(nx).width > w && cur) { lines.push(cur); cur = wd; } else cur = nx; }
+          if (cur) lines.push(cur);
+          if (lines.length * (size + 1) <= h && lines.every((l) => ctx.measureText(l).width <= w + 1)) break;
+        }
+        ctx.textAlign = "center"; ctx.shadowColor = tx.glow || "transparent"; ctx.shadowBlur = 3;
+        lines.forEach((l, i) => ctx.fillText(l, px0, py0 + (i - (lines.length - 1) / 2) * (size + 1)));
+      }
+      ctx.restore();
+    }
+  }
+  // Mounts a turning model in `canvas`; runs at about 12 fps only while the card is on screen; one still frame when
+  // motion is reduced. Returns a stop function.
+  function mount(canvas, card, readTex) {
+    const W = canvas.width, H = canvas.height, ctx = canvas.getContext("2d", { willReadFrequently: true }), m = model(card);
+    m.uv = m.v.map(([x, y, z]) => [Math.atan2(z, x) / (Math.PI * 2) + 0.5, Math.max(0, Math.min(1, 0.5 - y / 2.6))]);
+    let tex = null;   // the card's marble art, baked onto the model once it loads
+    // Read as bytes through the vault: an <img> from Obsidian's resource URL taints the canvas, and its pixels can't
+    // be read back.
+    if (readTex) (async () => {
+      try {
+        const bmp = await createImageBitmap(new Blob([await readTex()], { type: "image/png" }));
+        const c2 = document.createElement("canvas"); c2.width = bmp.width; c2.height = bmp.height;
+        const x2 = c2.getContext("2d"); x2.drawImage(bmp, 0, 0);
+        tex = { w: bmp.width, h: bmp.height, d: x2.getImageData(0, 0, bmp.width, bmp.height).data };
+        if (still) frame(ctx, W, H, m, 0.6, accent, tex);
+      } catch (e) { console.warn("Æther tarot: texture", e); }
+    })();
+    const accent = rgbOf(getComputedStyle(document.body).getPropertyValue("--interactive-accent").trim());
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    let raf = 0, last = 0, on = true, t0 = performance.now();
+    const draw = (now) => {
+      if (!canvas.isConnected) return;
+      raf = requestAnimationFrame(draw);
+      if (!on || now - last < 80) return;
+      last = now; frame(ctx, W, H, m, (now - t0) / 1000, accent, tex);
+    };
+    if (still) { frame(ctx, W, H, m, 0.6, accent, tex); return () => {}; }
+    const io = new IntersectionObserver(([e]) => { on = e.isIntersecting; });
+    io.observe(canvas);
+    raf = requestAnimationFrame(draw);
+    return () => { cancelAnimationFrame(raf); io.disconnect(); };
+  }
+  // Plays an animated scene: `scene(t)` returns { m, pose } for time t in seconds. `from` starts it part-way (a
+  // finished reveal starts past its end).
+  function play(canvas, scene, from = 0, say = "") {
+    const W = canvas.width, H = canvas.height, ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const accent = rgbOf(getComputedStyle(document.body).getPropertyValue("--interactive-accent").trim());
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    // Text printed in the scene (the 8-ball's answer) goes on a sharp overlay at 3x, laid exactly over the canvas,
+    // so the scene keeps its PS1 pixels and the words stay readable.
+    const K = 3, over = canvas.parentElement.createEl("canvas", { cls: "ae-fortune-over", attr: { width: String(W * K), height: String(H * K) } });
+    const octx = over.getContext("2d");
+    const draw1 = (t) => {
+      const { m, pose } = scene(t, say); frame(ctx, W, H, m, t, accent, null, pose);
+      octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, W * K, H * K);
+      if (pose?.window?.view) { octx.setTransform(K, 0, 0, K, 0, 0); drawAnswer(octx, pose.window.view); }
+    };
+    if (still) { draw1(Math.max(from, 6)); return () => {}; }
+    let raf = 0, last = 0, on = true; const t0 = performance.now() - from * 1000;
+    const loop = (now) => { if (!canvas.isConnected) return; raf = requestAnimationFrame(loop); if (!on || now - last < 66) return; last = now; draw1((now - t0) / 1000); };
+    const io = new IntersectionObserver(([e]) => { on = e.isIntersecting; }); io.observe(canvas);
+    raf = requestAnimationFrame(loop);
+    return () => { cancelAnimationFrame(raf); io.disconnect(); };
+  }
+  const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+  // The 8-ball: shakes, then rolls over to show its glowing answer window.
+  const BALL = merge(
+    sphere(1, 8, 12, 2),
+    xf(cyl(0.44, 0.05, 14, 3), { r: [Math.PI / 2, 0, 0], t: [0, 0, 0.96] }),
+    xf(torus(0.1, 0.035, 10, 4, 0, Math.PI * 2, 2), { t: [0, 0.12, 1.0] }),
+    xf(torus(0.13, 0.04, 10, 4, 0, Math.PI * 2, 2), { t: [0, -0.12, 1.0] }),
+    xf(cyl(0.6, 0.05, 18, 2), { r: [Math.PI / 2, 0, 0], t: [0, 0, -0.9] }),
+    xf(torus(0.6, 0.05, 18, 4, 0, Math.PI * 2, 2), { t: [0, 0, -0.9] }),
+  );
+  function eightBall(t, say) {
+    let ay, oy = 0, ox = 0;
+    if (t < 1.3) { const k = 1 - t / 1.3; ay = Math.sin(t * 24) * 0.35 * k; ox = Math.sin(t * 31) * 4 * k; oy = Math.cos(t * 27) * 3 * k; }
+    else if (t < 2.4) ay = Math.PI * ease((t - 1.3) / 1.1);
+    else ay = Math.PI + Math.sin((t - 2.4) * 0.9) * 0.12;
+    const dolly = ease((t - 1.6) / 1.0), zoom = 1.25 + dolly * 0.75;
+    return { m: BALL, pose: { ay, ax: -0.08 * (1 - dolly), ox, oy: oy - dolly * 4, zoom,
+      window: { at: [0, 0, -0.95], r: 0.6, rise: ease((t - 2.0) / 1.1), wob: Math.sin(t * 2.3) * 0.18 * (1 - ease((t - 2.6) / 1.2)) + Math.sin(t * 0.9) * 0.05, dx: Math.sin(t * 0.7) * 0.07, dy: Math.cos(t * 0.53) * 0.05, say } } };
+  }
+  // The fortune cookie: wobbles, cracks into two halves, and a paper slip rises out.
+  // The fortune cookie: a disc folded in half (a taco), its two ends bent back into the classic crescent. Each half
+  // is one side of the disc (x < 0, x > 0), so it cracks along the crease.
+  function cookieHalf(side) {
+    const m = mesh(), A = 10, Rn = 5, a0 = side > 0 ? -Math.PI / 2 : Math.PI / 2, a1 = a0 + Math.PI;
+    const map = (x, y) => {
+      const phi = y * 1.35, rho = 0.5, px = x, py = Math.sin(phi) * rho, pz = (1 - Math.cos(phi)) * rho;
+      const beta = px * 1.15, R = 0.95;
+      return [Math.sin(beta) * R, py, pz - (1 - Math.cos(beta)) * R + 0.25];
+    };
+    m.v.push(map(0, 0));
+    for (let j = 1; j <= Rn; j++) for (let i = 0; i <= A; i++) { const a = a0 + ((a1 - a0) * i) / A, r = j / Rn; m.v.push(map(Math.cos(a) * r * 0.98, Math.sin(a) * r)); }
+    const at = (j, i) => 1 + (j - 1) * (A + 1) + i;
+    for (let i = 0; i < A; i++) { m.f.push([0, at(1, i), at(1, i + 1)]); m.g.push(4); }
+    for (let j = 1; j < Rn; j++) for (let i = 0; i < A; i++) { m.f.push([at(j, i), at(j + 1, i), at(j + 1, i + 1)], [at(j, i), at(j + 1, i + 1), at(j, i + 1)]); m.g.push(4, 4); }
+    return m;
+  }
+  const HALVES = [cookieHalf(1), cookieHalf(-1)];
+  function cookie(t, say) {
+    const open = ease((t - 0.9) / 0.6), sep = open * 0.38, tilt = open * 0.45;
+    const parts = HALVES.map((h, i) => { const k = i ? -1 : 1; return xf(h, { r: [0, 0, -k * tilt], t: [k * sep, -0.15, 0] }); });
+    if (t > 1.15) { const u = ease((t - 1.15) / 0.8); parts.push(xf(box(1.5, 0.2, 0.02, 5), { s: [0.35 + u * 0.65, 1, 1], t: [0, -0.1 + u * 0.8, 0.2] })); }
+    const u = ease((t - 1.15) / 0.8), k = ease((t - 1.9) / 0.9);   // k: the camera closing in on the slip
+    const ay0 = t < 0.9 ? Math.sin(t * 13) * 0.3 : -0.35 + 0.3 * Math.sin((t - 0.9) * 0.7);
+    const zoom = 1.55 + k * 1.75, sy = -0.1 + u * 0.8, F = 96 * zoom;
+    const oy = (t < 0.9 ? Math.sin(t * 19) * 2 : 4) * (1 - k) + k * (F * sy) / (4.2 - 0.22);
+    return { m: merge(...parts), pose: { ay: ay0 * (1 - k), ax: -0.35 * (1 - k), oy, zoom,
+      text: { s: say, at: [0, sy, 0.22], ww: 1.4, wh: 0.2, marquee: true, color: "#3a2a10", alpha: ease((t - 2.3) / 0.4) } } };
+  }
+  return { mount, model, play, eightBall, cookie };
+})();
+
+// The cookie's sayings: the classic Unix fortune collection, filtered and shipped in System/Assets/fortunes.json
+// (aether-showcase/make_fortunes.py; credits in FORTUNES-CREDITS.md). Æther's own few are the fallback.
+let AE_COOKIE_POOL = null;
+async function aeLoadCookies(app) {
+  if (AE_COOKIE_POOL) return AE_COOKIE_POOL;
+  try {
+    const list = JSON.parse(await app.vault.adapter.read("System/Assets/fortunes.json"));
+    AE_COOKIE_POOL = Array.isArray(list) && list.length ? list : AE_COOKIES;
+  } catch { AE_COOKIE_POOL = AE_COOKIES; }
+  return AE_COOKIE_POOL;
+}
+function aeTarotHash(s) {
+  let h = 2166136261;
+  for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+// The day's fortunes: seeded by the date and the vault's name, so they're the same all day and on every device.
+// A pull of the lever draws fresh ones for fun (not saved). About one card in four comes up reversed.
+function aeTarotDraw(day, salt = "") {
+  const h = aeTarotHash(`${day}|${salt}|aether-tarot`), g = aeTarotHash(`${h}|8`), k = aeTarotHash(`${h}|cookie`);
+  const v = (Math.imul(h ^ (h >>> 13), 2246822507) >>> 0) / 4294967296;
+  return {
+    card: AE_DECK[h % AE_DECK.length], reversed: v < 0.25,
+    eight: AE_EIGHTBALL[g % AE_EIGHTBALL.length], cookie: (AE_COOKIE_POOL || AE_COOKIES)[k % (AE_COOKIE_POOL || AE_COOKIES).length],
+  };
+}
+function aeTarotRender(el, app, day, ctx) {
+  if (!AE_COOKIE_POOL) { aeLoadCookies(app).then(() => aeTarotRender(el, app, day, ctx)); return; }
+  // Replaced on every render, so a reloaded Loader's styles take effect without restarting Obsidian.
+  const css = document.getElementById("ae-tarot-css") || document.head.createEl("style", { attr: { id: "ae-tarot-css" } });
+  if (css.textContent !== AE_TAROT_CSS) css.textContent = AE_TAROT_CSS;
+  // One container (b1u 2026-12-05): a slim neon strip docked under the note's toolbar, and a panel that drops from it.
+  // Pulling the lever opens the panel's menu (Tarot, 8-ball, Fortune cookie); each pick plays its own PS1-style
+  // reveal and stays out for the day. Nothing shows before it's drawn. What's drawn today is remembered on this device.
+  const key = `ae-fortune:${app.vault.getName()}`;
+  let got = {};
+  try { const j = JSON.parse(localStorage.getItem(key) || "{}"); if (j.day === day) got = j.got || {}; } catch {}
+  const save = () => { try { localStorage.setItem(key, JSON.stringify({ day, got })); } catch {} };
+  const f = aeTarotDraw(day, app.vault.getName());
+  const box = el.createDiv({ cls: "ae-fortune" });
+  const bar = box.createDiv({ cls: "ae-bandit" });
+  bar.createDiv({ cls: "ae-bandit-sign", text: "FORTUNE" });
+  const row = bar.createDiv({ cls: "ae-bandit-row" });
+  const reel = (id, k) => { const d = row.createDiv({ cls: "ae-reel", attr: { "data-k": id } }); d.createSpan({ cls: "ae-reel-k", text: k }); const v = d.createSpan({ cls: "ae-reel-v", text: "· · ·" }); d.onclick = () => open(true); return v; };
+  const reels = { tarot: reel("tarot", "Tarot"), eight: reel("eight", "8-ball"), cookie: reel("cookie", "Cookie") };
+  const lever = bar.createEl("button", { cls: "ae-lever", attr: { "aria-label": "Pull: choose a fortune to reveal" } });
+  lever.createDiv({ cls: "ae-lever-socket" });
+  const arm = lever.createDiv({ cls: "ae-lever-arm" });
+  arm.createDiv({ cls: "ae-lever-stick" }); arm.createDiv({ cls: "ae-lever-ball" });
+  const panel = box.createDiv({ cls: "ae-fortune-panel" });
+  const inner = panel.createDiv({ cls: "ae-fortune-inner" });
+  const menu = inner.createDiv({ cls: "ae-fortune-menu" });
+  const stage = inner.createDiv({ cls: "ae-fortune-stage" });
+  const ITEMS = [
+    ["tarot", "Tarot", "a card for the day"], ["eight", "8-ball", "ask it something"], ["cookie", "Fortune cookie", "crack one open"],
+  ];
+  const tiles = {}, slots = {}, stops = {};
+  for (const [id, name, hint] of ITEMS) {
+    const t = menu.createEl("button", { cls: "ae-fortune-tile" });
+    t.createDiv({ cls: "ae-fortune-tile-n", text: name }); t.createDiv({ cls: "ae-fortune-tile-h", text: hint });
+    if (id !== "tarot") t.title = "Pick again for a fresh one";
+    t.onclick = () => reveal(id, true);
+    tiles[id] = t;
+    slots[id] = stage.createDiv({ cls: `ae-fortune-slot is-${id}` });
+  }
+  // A grab bar: drag it up (or click it) and the panel springs back into the strip.
+  const grab = inner.createDiv({ cls: "ae-fortune-grab", attr: { role: "button", "aria-label": "Slide the fortunes back up", tabindex: "0" } });
+  grab.createDiv({ cls: "ae-fortune-grab-pill" });
+  grab.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(false); } };
+  grab.onpointerdown = (e) => {
+    const y0 = e.clientY; let dy = 0, moved = false;
+    grab.setPointerCapture(e.pointerId); inner.addClass("is-dragging");
+    grab.onpointermove = (m) => { dy = Math.min(0, m.clientY - y0); if (dy < -3) moved = true; inner.style.transform = `translateY(${dy}px)`; };
+    grab.onpointerup = () => {
+      grab.onpointermove = grab.onpointerup = null; inner.removeClass("is-dragging"); inner.style.transform = "";
+      if (!moved || dy < -36) open(false);
+    };
+  };
+  function open(on) { box.toggleClass("is-open", on); }
+  const resultText = { tarot: f.card.name + (f.reversed ? " ↺" : ""), eight: f.eight, cookie: f.cookie };
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  // Fills an item's slot. `play` runs the reveal from the start; otherwise it shows the finished state.
+  function reveal(id, play) {
+    const s = slots[id];
+    stops[id]?.(); s.empty(); s.addClass("is-shown");
+    tiles[id].addClass("is-got");
+    if (id === "tarot") {
+      const c = s.createDiv({ cls: "ae-tarot-card is-3d", attr: { title: "Click to turn between the model and the 1909 art" } });
+      const cv = c.createEl("canvas", { cls: "ae-tarot-3d", attr: { width: "96", height: "150" } });
+      c.createDiv({ cls: "ae-tarot-plate", text: f.card.name.toUpperCase() });
+      const img = c.createEl("img", { attr: { alt: f.card.name + (f.reversed ? ", reversed" : ""), draggable: "false", src: app.vault.adapter.getResourcePath(`System/Assets/tarot/${f.card.id}.png`) } });
+      c.toggleClass("is-rev", f.reversed);
+      c.onclick = () => c.toggleClass("is-3d", !c.hasClass("is-3d"));
+      stops[id] = AE3.mount(cv, f.card, () => app.vault.adapter.readBinary(`System/Assets/tarot/${f.card.id}.png`));
+      const r = s.createDiv({ cls: "ae-fortune-read" });
+      r.createEl("b", { text: f.card.name + (f.reversed ? " · reversed" : "") });
+      r.createDiv({ text: f.reversed ? f.card.rev : f.card.up });
+    } else {
+      // Framed as a card like the tarot's, so all three stand the same size.
+      const wrapC = s.createDiv({ cls: "ae-tarot-card is-3d is-scene" });
+      const cv = wrapC.createEl("canvas", { cls: "ae-tarot-3d", attr: { width: "96", height: "150" } });
+      wrapC.createDiv({ cls: "ae-tarot-plate", text: id === "eight" ? "8-BALL" : "FORTUNE COOKIE" });
+      const pool = id === "eight" ? AE_EIGHTBALL : AE_COOKIE_POOL;
+      const text = play && got[id] ? pool[Math.floor(Math.random() * pool.length)] : id === "eight" ? f.eight : f.cookie;
+      resultText[id] = text;
+      const done = id === "eight" ? 3.2 : 2.8;
+      stops[id] = AE3.play(cv, id === "eight" ? AE3.eightBall : AE3.cookie, play && !reduce ? 0 : done + 1, text);
+      const rd = s.createDiv({ cls: "ae-fortune-read" });
+      rd.createEl("b", { text: id === "eight" ? "The 8-ball says" : "Your fortune" });
+      const line = rd.createDiv({ cls: "ae-fortune-line", text });
+      if (play && !reduce) setTimeout(() => line.addClass("is-on"), done * 1000); else line.addClass("is-on");
+    }
+    if (play && !reduce) {
+      const cell = reels[id].parentElement;
+      cell.addClass("is-spin"); cell.removeClass("is-land");
+      const pool = id === "tarot" ? AE_DECK.map((c) => c.name) : id === "eight" ? AE_EIGHTBALL : AE_COOKIE_POOL;
+      const t = setInterval(() => reels[id].setText(pool[Math.floor(Math.random() * pool.length)]), 70);
+      setTimeout(() => { clearInterval(t); cell.removeClass("is-spin"); void cell.offsetWidth; cell.addClass("is-land"); reels[id].setText(resultText[id]); }, 700);
+    } else reels[id].setText(resultText[id]);
+    reels[id].parentElement.title = resultText[id];
+    if (!got[id]) { got[id] = 1; save(); }
+  }
+  for (const [id] of ITEMS) if (got[id]) reveal(id, false);
+  lever.onclick = () => {
+    lever.addClass("is-pulled"); setTimeout(() => lever.removeClass("is-pulled"), 320);
+    open(!box.hasClass("is-open"));
+  };
+  // Dock under the note's toolbar, full pane width. Obsidian keeps a hidden copy of the note for the editor; only the
+  // visible copy docks, and it re-claims the dock when the view switches modes. Without a toolbar it stays in the page.
+  const dock = () => {
+    if (!el.isConnected || !el.offsetParent) return false;
+    const pane = el.closest(".workspace-leaf"), tb = pane?.querySelector(":scope > .toolbar-bar");
+    if (!tb) return false;
+    pane.querySelectorAll(":scope > .ae-fortune").forEach((d) => d !== box && d.remove());
+    if (box.previousElementSibling !== tb) tb.insertAdjacentElement("afterend", box);
+    box.addClass("is-docked"); el.addClass("ae-fortune-anchor");
+    const place = () => { box.style.top = tb.offsetTop + tb.offsetHeight + "px"; };
+    place();
+    if (!box.__aeRo) { box.__aeRo = new ResizeObserver(place); box.__aeRo.observe(tb); }
+    return true;
+  };
+  if (ctx) {
+    const child = new (require("obsidian").MarkdownRenderChild)(el);
+    child.onunload = () => { box.__aeRo?.disconnect(); Object.values(stops).forEach((s) => s()); box.remove(); };
+    let tries = 0;
+    const again = () => { if (!dock() && ++tries < 12) setTimeout(again, 250); };
+    child.registerEvent(app.workspace.on("layout-change", () => setTimeout(dock, 50)));
+    child.registerEvent(app.workspace.on("active-leaf-change", () => setTimeout(dock, 50)));
+    ctx.addChild(child);
+    setTimeout(again, 0);
+  }
+}
+// ```ae-checkin``` (b1u 2026-12-05): an optional daily check-in. Mood, energy, sleep and the day overall on a 1-5 scale,
+// plus a few habits of your own, each one tap, saved to the daily note's properties (mood, energy, sleep, rating,
+// habits) so trends can follow. Off by default; no reminders, no streaks. Tapping a chosen value again clears it.
+const AE_CHECKIN_SCALES = [["mood", "Mood"], ["energy", "Energy"], ["sleep", "Sleep"], ["rating", "Day"]];
+const AE_CHECKIN_CSS = `
+.ae-checkin{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:6px 0 10px;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--interactive-accent) 5%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--interactive-accent) 28%,transparent)}
+.ae-ci-scale{display:flex;align-items:center;gap:6px}
+.ae-ci-k{font:700 .62em/1 var(--font-monospace);letter-spacing:.14em;text-transform:uppercase;color:var(--text-muted);min-width:3.6em}
+.ae-ci-dots{display:flex;gap:3px}
+.ae-ci-dot{width:13px;height:13px;padding:0!important;border-radius:50%;cursor:pointer;background:transparent!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--interactive-accent) 55%,transparent)!important;transition:background .15s,box-shadow .15s}
+.ae-ci-dot.is-on{background:var(--interactive-accent)!important;box-shadow:0 0 6px color-mix(in srgb,var(--interactive-accent) 70%,transparent)!important}
+.ae-ci-dot:hover{box-shadow:inset 0 0 0 1px var(--interactive-accent),0 0 5px color-mix(in srgb,var(--interactive-accent) 50%,transparent)!important}
+.ae-ci-habits{display:flex;flex-wrap:wrap;gap:5px;flex-basis:100%}
+.ae-ci-habit{height:auto!important;padding:2px 9px!important;border-radius:999px!important;font-size:.76em;cursor:pointer;color:var(--text-muted)!important;background:transparent!important;box-shadow:inset 0 0 0 1px var(--background-modifier-border)!important}
+.ae-ci-habit.is-on{color:var(--text-on-accent)!important;background:var(--interactive-accent)!important;box-shadow:0 0 8px color-mix(in srgb,var(--interactive-accent) 50%,transparent)!important}
+`;
+function aeCheckinRender(el, app, plugin, sourcePath) {
+  const css = document.getElementById("ae-checkin-css") || document.head.createEl("style", { attr: { id: "ae-checkin-css" } });
+  if (css.textContent !== AE_CHECKIN_CSS) css.textContent = AE_CHECKIN_CSS;
+  const f = app.vault.getAbstractFileByPath(sourcePath);
+  if (!f) return;
+  const fm = () => app.metadataCache.getFileCache(f)?.frontmatter || {};
+  const box = el.createDiv({ cls: "ae-checkin" });
+  const write = (fn) => app.fileManager.processFrontMatter(f, fn).catch((e) => console.error("[ÆL] check-in write failed:", e));
+  for (const [key, label] of AE_CHECKIN_SCALES) {
+    const row = box.createDiv({ cls: "ae-ci-scale" });
+    row.createSpan({ cls: "ae-ci-k", text: label });
+    const dots = row.createDiv({ cls: "ae-ci-dots" });
+    const paint = (v) => [...dots.children].forEach((d, i) => d.toggleClass("is-on", i < v));
+    for (let i = 1; i <= 5; i++) {
+      const d = dots.createEl("button", { cls: "ae-ci-dot", attr: { "aria-label": `${label} ${i} of 5` } });
+      d.onclick = () => {
+        const cur = Number(fm()[key]) || 0, v = cur === i ? 0 : i;
+        paint(v);
+        write((m) => { if (v) m[key] = v; else delete m[key]; });
+      };
+    }
+    paint(Number(fm()[key]) || 0);
+  }
+  const habits = (plugin.settings.checkinHabits || []).filter(Boolean);
+  if (habits.length) {
+    const hb = box.createDiv({ cls: "ae-ci-habits" });
+    const have = () => (Array.isArray(fm().habits) ? fm().habits.map(String) : []);
+    for (const h of habits) {
+      const b = hb.createEl("button", { cls: "ae-ci-habit", text: h });
+      b.toggleClass("is-on", have().includes(h));
+      b.onclick = () => {
+        const on = !b.hasClass("is-on"); b.toggleClass("is-on", on);
+        write((m) => {
+          const list = new Set(Array.isArray(m.habits) ? m.habits.map(String) : []);
+          on ? list.add(h) : list.delete(h);
+          if (list.size) m.habits = [...list]; else delete m.habits;
+        });
+      };
+    }
+  }
+}
+// ── The Dual Daily (b1u, Gaia 2026-02-04; built 2026-12-05) ──
+// Two pages a day. The daily note is the planner ("audit and reconcile": Morning, Plan, Log, Done, Notes, Digest,
+// Reflection); the Scratchpad is its other side, a stream-of-consciousness page that slides in as a rail beside it,
+// as the calendar's Agenda rail sits beside the day grid. Each entry is stamped with its time; the rail shows the
+// stamps on a timeline with the gaps between them. The Scratchpad is its own note (Scratchpads/<day> Scratchpad.md
+// beside the daily notes), private (access: local) by default. Its header links the day's notes, a small map of
+// content for the day.
+const AE_SCRATCH_CSS = `
+.ae-scratch{position:absolute;right:0;z-index:40;display:flex;font-size:.9em;transition:width .35s cubic-bezier(.2,.9,.3,1)}
+.ae-scratch-tab{flex:0 0 26px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px;padding-top:12px;cursor:pointer;border-radius:10px 0 0 10px;background:color-mix(in srgb,var(--interactive-accent) 8%,var(--background-secondary));box-shadow:-1px 0 0 color-mix(in srgb,var(--interactive-accent) 45%,transparent),-6px 0 14px -8px color-mix(in srgb,var(--interactive-accent) 50%,transparent)}
+.ae-scratch-tab span{writing-mode:vertical-rl;transform:rotate(180deg);font:700 .66em/1 var(--font-monospace);letter-spacing:.22em;color:var(--interactive-accent);text-shadow:0 0 6px color-mix(in srgb,var(--interactive-accent) 60%,transparent)}
+.ae-scratch-tab b{font:700 .66em/1 var(--font-monospace);color:var(--text-muted)}
+.ae-scratch-body{display:none;flex-direction:column;width:330px;min-width:0;background:color-mix(in srgb,var(--interactive-accent) 4%,var(--background-primary));box-shadow:-1px 0 0 color-mix(in srgb,var(--interactive-accent) 35%,transparent);backdrop-filter:blur(8px)}
+.ae-scratch.is-open .ae-scratch-body{display:flex}
+.ae-scratch-head{display:flex;align-items:center;gap:6px;padding:10px 12px 6px}
+.ae-scratch-title{flex:1;font:700 .72em/1 var(--font-monospace);letter-spacing:.18em;text-transform:uppercase;color:var(--interactive-accent)}
+.ae-scratch-head button{padding:2px 6px!important;height:auto!important;font-size:.75em;background:transparent!important;box-shadow:none!important;color:var(--text-muted)!important;cursor:pointer}
+.ae-scratch-head button:hover{color:var(--interactive-accent)!important}
+.ae-scratch-moc{padding:0 12px 8px;font-size:.78em;color:var(--text-muted);display:flex;flex-wrap:wrap;gap:4px 8px}
+.ae-scratch-moc a{color:var(--text-muted);cursor:pointer}
+.ae-scratch-moc a:hover{color:var(--interactive-accent)}
+.ae-scratch-list{flex:1;overflow:auto;padding:4px 12px 8px 12px}
+.ae-scratch-e{position:relative;padding:0 0 10px 54px}
+.ae-scratch-e::before{content:"";position:absolute;left:44px;top:4px;bottom:-4px;width:1px;background:color-mix(in srgb,var(--interactive-accent) 35%,transparent)}
+.ae-scratch-e:last-child::before{bottom:auto;height:8px}
+.ae-scratch-t{position:absolute;left:0;top:0;width:38px;text-align:right;font:.72em/1.6 var(--font-monospace);color:var(--text-faint)}
+.ae-scratch-dot{position:absolute;left:41px;top:5px;width:7px;height:7px;border-radius:50%;background:var(--interactive-accent);box-shadow:0 0 6px var(--interactive-accent)}
+.ae-scratch-x{line-height:1.45}
+.ae-scratch-x>:first-child{margin-top:0}.ae-scratch-x>:last-child{margin-bottom:0}
+.ae-scratch-gap{padding:0 0 10px 54px;font:.68em/1 var(--font-monospace);letter-spacing:.06em;color:var(--text-faint)}
+.ae-scratch-empty{padding:12px;color:var(--text-faint);font-style:italic}
+.ae-scratch-compose{padding:8px 12px 12px;border-top:1px solid var(--background-modifier-border)}
+.ae-scratch-compose textarea{width:100%;min-height:64px;resize:vertical;font:inherit;border-radius:8px}
+.ae-scratch-hint{display:flex;align-items:center;justify-content:space-between;margin-top:4px;font-size:.7em;color:var(--text-faint)}
+.ae-scratch-add{font-size:1.2em;padding:2px 12px!important;height:auto!important}
+.workspace-leaf.ae-scratch-open.ae-scratch-wide>.workspace-leaf-content .view-content{padding-right:356px}
+.workspace-leaf.ae-scratch-narrow .ae-scratch.is-open .ae-scratch-body{width:calc(100vw - 60px);max-width:420px}
+`;
+function aeScratchPath(dailyFile) {
+  const folder = dailyFile.parent?.path && dailyFile.parent.path !== "/" ? dailyFile.parent.path + "/" : "";
+  return `${folder}Scratchpads/${dailyFile.basename} Scratchpad.md`;
+}
+function aeScratchParse(text) {
+  const body = text.replace(/^---\n[\s\S]*?\n---\n?/, "");
+  const out = []; let cur = null;
+  for (const line of body.split("\n")) {
+    const m = /^####\s+(\d{1,2}):(\d{2})\s*$/.exec(line);
+    if (m) { cur = { min: +m[1] * 60 + +m[2], time: `${m[1].padStart(2, "0")}:${m[2]}`, lines: [] }; out.push(cur); continue; }
+    if (!cur) { if (!line.trim() || /^#\s/.test(line)) continue; cur = { min: null, time: "", lines: [] }; out.push(cur); }
+    cur.lines.push(line);
+  }
+  return out.map((e) => ({ ...e, text: e.lines.join("\n").trim() })).filter((e) => e.text);
+}
+const aeGapText = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? " " + (m % 60) + "m" : ""}` : `${m}m`);
+function aeScratchMount(plugin, leaf) {
+  const app = plugin.app, view = leaf.view, f = view?.file, host = leaf.containerEl;
+  const isDaily = f && f.extension === "md" && typeof parseDailyName === "function" && parseDailyName(f.basename);
+  let rail = host.querySelector(":scope > .ae-scratch");
+  if (!isDaily) { rail?.__aeStop?.(); rail?.remove(); host.removeClass("ae-scratch-open", "ae-scratch-wide", "ae-scratch-narrow"); return; }
+  const spath = aeScratchPath(f);
+  if (rail && rail.dataset.path === spath) { rail.__aePlace?.(); return; }
+  rail?.__aeStop?.(); rail?.remove();
+  const css = document.getElementById("ae-scratch-css") || document.head.createEl("style", { attr: { id: "ae-scratch-css" } });
+  if (css.textContent !== AE_SCRATCH_CSS) css.textContent = AE_SCRATCH_CSS;
+  rail = host.createDiv({ cls: "ae-scratch", attr: { "data-path": spath } });
+  const tab = rail.createDiv({ cls: "ae-scratch-tab", attr: { role: "button", "aria-label": "Scratchpad", tabindex: "0" } });
+  tab.createSpan({ text: "SCRATCHPAD" }); const count = tab.createEl("b");
+  const body = rail.createDiv({ cls: "ae-scratch-body" });
+  const head = body.createDiv({ cls: "ae-scratch-head" });
+  head.createDiv({ cls: "ae-scratch-title", text: "Scratchpad" });
+  const openNote = head.createEl("button", { text: "open as note", attr: { "aria-label": "Open the scratchpad as a note" } });
+  const fold = head.createEl("button", { text: "›", attr: { "aria-label": "Fold the scratchpad away" } });
+  const moc = body.createDiv({ cls: "ae-scratch-moc" });
+  const list = body.createDiv({ cls: "ae-scratch-list" });
+  const comp = body.createDiv({ cls: "ae-scratch-compose" });
+  const ta = comp.createEl("textarea", { attr: { placeholder: "Write anything. It's stamped with the time." } });
+  const foot = comp.createDiv({ cls: "ae-scratch-hint" });
+  foot.createSpan({ text: "Enter adds it · Shift+Enter for a new line " });
+  const addBtn = foot.createEl("button", { cls: "mod-cta ae-scratch-add", text: "Add" });
+  const KEY = "ae-scratch-open";
+  const setOpen = (on) => {
+    rail.toggleClass("is-open", on); host.toggleClass("ae-scratch-open", on);
+    try { localStorage.setItem(KEY, on ? "1" : ""); } catch {}
+    if (on) { draw(); setTimeout(() => ta.focus(), 50); }
+  };
+  tab.onclick = () => setOpen(!rail.hasClass("is-open"));
+  tab.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tab.click(); } };
+  fold.onclick = () => setOpen(false);
+  const comp2 = new (require("obsidian").Component)(); comp2.load();
+  const day = calIso(parseDailyName(f.basename));
+  async function draw() {
+    const sf = app.vault.getAbstractFileByPath(spath);
+    const entries = sf ? aeScratchParse(await app.vault.cachedRead(sf)) : [];
+    count.setText(entries.length ? String(entries.length) : "");
+    if (!rail.hasClass("is-open")) return;
+    // The day's notes (a small MOC): anything dated that day, as the Log finds them.
+    moc.empty();
+    const today = app.vault.getMarkdownFiles().filter((n) => n !== f && n.path !== spath && String(app.metadataCache.getFileCache(n)?.frontmatter?.date || "").slice(0, 10) === day).slice(0, 12);
+    if (today.length) { moc.createSpan({ text: "Today:" }); for (const n of today) { const a = moc.createEl("a", { text: n.basename }); a.onclick = (e) => app.workspace.getLeaf(e.ctrlKey || e.metaKey ? "tab" : false).openFile(n); } }
+    list.empty(); comp2.unload(); comp2.load();
+    if (!entries.length) { list.createDiv({ cls: "ae-scratch-empty", text: "Nothing yet. Whatever's on your mind goes here." }); return; }
+    let prev = null;
+    for (const e of entries) {
+      if (prev != null && e.min != null && e.min - prev >= 30) list.createDiv({ cls: "ae-scratch-gap", text: `· ${aeGapText(e.min - prev)} later ·` });
+      const row = list.createDiv({ cls: "ae-scratch-e" });
+      row.createDiv({ cls: "ae-scratch-t", text: e.time || "·" }); row.createDiv({ cls: "ae-scratch-dot" });
+      const x = row.createDiv({ cls: "ae-scratch-x" });
+      require("obsidian").MarkdownRenderer.render(app, e.text, x, spath, comp2);
+      if (e.min != null) prev = e.min;
+    }
+    list.scrollTop = list.scrollHeight;
+  }
+  async function ensure() {
+    let sf = app.vault.getAbstractFileByPath(spath);
+    if (sf) return sf;
+    const folder = spath.slice(0, spath.lastIndexOf("/"));
+    if (folder && !app.vault.getAbstractFileByPath(folder)) await app.vault.createFolder(folder).catch(() => {});
+    return app.vault.create(spath, `---\ntitle: ${f.basename} Scratchpad\ndate: ${day}\ntype: journal\naccess: local\n---\n# Scratchpad\n`);
+  }
+  async function add() {
+    const v = ta.value.trim(); if (!v) return;
+    const now = new Date(), hm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const sf = await ensure();
+    await app.vault.process(sf, (t) => t.replace(/\s*$/, "\n\n") + `#### ${hm}\n${v}\n`);
+    ta.value = ""; draw();
+  }
+  // Enter adds (as a chat box does); Obsidian keeps Ctrl+Enter for itself. Not mid-composition (IME).
+  ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); add().catch((x) => console.error("[ÆL] scratchpad add:", x)); } });
+  addBtn.onclick = () => add().catch((x) => console.error("[ÆL] scratchpad add:", x));
+  openNote.onclick = async () => app.workspace.getLeaf("split").openFile(await ensure());
+  // Sits below the toolbar and the fortune strip; wide panes make room for it, narrow ones let it float over.
+  const place = () => {
+    let top = 0;
+    for (const sel of [":scope > .toolbar-bar", ":scope > .ae-fortune.is-docked"]) {
+      const el = host.querySelector(sel); if (el) top = Math.max(top, el.offsetTop + (sel.includes("fortune") ? el.querySelector(".ae-bandit")?.offsetHeight || 0 : el.offsetHeight));
+    }
+    rail.style.top = (top || 0) + "px"; rail.style.bottom = "0";
+    const wide = host.clientWidth >= 900;
+    host.toggleClass("ae-scratch-wide", wide); host.toggleClass("ae-scratch-narrow", !wide);
+  };
+  rail.__aePlace = place;
+  const ro = new ResizeObserver(place); ro.observe(host);
+  const ref = app.vault.on("modify", (m) => { if (m.path === spath) draw(); });
+  const ref2 = app.vault.on("create", (m) => { if (m.path === spath) draw(); });
+  rail.__aeStop = () => { ro.disconnect(); app.vault.offref(ref); app.vault.offref(ref2); comp2.unload(); };
+  place(); setTimeout(place, 600);
+  let open = false; try { open = localStorage.getItem(KEY) === "1"; } catch {}
+  setOpen(open); draw();
+}
+function aeScratchSweep(plugin) {
+  for (const leaf of plugin.app.workspace.getLeavesOfType("markdown")) {
+    try { aeScratchMount(plugin, leaf); } catch (e) { console.error("[ÆL] scratchpad rail:", e); }
+  }
+}
+// ```ae-done``` (the Dual Daily's "To-done"): what got finished that day, measured for you: task notes completed
+// that day, and the boxes ticked in this note.
+function aeDoneRender(el, app, day, sourcePath) {
+  const box = el.createDiv({ cls: "ae-log" });
+  const done = [];
+  for (const f of app.vault.getMarkdownFiles()) {
+    const fm = app.metadataCache.getFileCache(f)?.frontmatter;
+    if (!fm || String(fm.type || "").toLowerCase() !== "task") continue;
+    const when = String(fm.completed || fm.done || "").slice(0, 10);
+    const isDone = /done|complete/i.test(String(fm.status || ""));
+    if (when === day || (isDone && !when && calIso(new Date(f.stat.mtime)) === day)) done.push(f);
+  }
+  const self = app.vault.getAbstractFileByPath(sourcePath);
+  const ticks = (app.metadataCache.getFileCache(self)?.listItems || []).filter((li) => li.task === "x" || li.task === "X").length;
+  const parts = [];
+  if (done.length) parts.push(`${done.length} task${done.length > 1 ? "s" : ""} finished`);
+  if (ticks) parts.push(`${ticks} ticked here`);
+  if (!parts.length) { box.createDiv({ cls: "ae-log-empty", text: "Nothing marked done yet. Finished tasks and ticked boxes gather here." }); return; }
+  box.createDiv({ cls: "ae-log-sum", text: parts.join(" · ") });
+  for (const f of done) {
+    const row = box.createDiv({ cls: "ae-log-row" });
+    row.createSpan({ cls: "ae-log-t", text: "" });
+    require("obsidian").setIcon(row.createSpan({ cls: "ae-log-i" }), "circle-check");
+    row.createSpan({ cls: "ae-log-n", text: app.metadataCache.getFileCache(f)?.frontmatter?.title || f.basename });
+    row.onclick = (e) => app.workspace.getLeaf(e.ctrlKey || e.metaKey ? "tab" : false).openFile(f);
+  }
+}
+// ```ae-log``` (b1u 2026-12-05: "the log instead hosting captures"): everything the day brought in, wherever it
+// lives now. Captures go stale and move to the archive, but keep their `date`, so the daily note stays the way
+// back to them. Newest first, with the kind's icon; archived ones fade. Lines typed under ## Log stay as they are.
+const AE_LOG_KINDS = {
+  capture: ["scan", "capture"], discord: ["message-circle", "Discord"], finance: ["circle-dollar-sign", "money"],
+  task: ["square-check", "task"], journal: ["notebook-pen", "journal"], person: ["user", "person"],
+  media: ["clapperboard", "watch"], book: ["book-open", "book"], health: ["heart-pulse", "health"],
+  study: ["graduation-cap", "study"], signal: ["radio", "signal"],
+};
+const AE_LOG_CSS = `
+.ae-log{margin:4px 0 8px}
+.ae-log-sum{font-size:.78em;color:var(--text-muted);letter-spacing:.04em;margin-bottom:4px}
+.ae-log-row{display:flex;align-items:center;gap:8px;padding:3px 6px;border-radius:6px;cursor:pointer}
+.ae-log-row:hover{background:color-mix(in srgb,var(--interactive-accent) 10%,transparent)}
+.ae-log-t{flex:0 0 3.2em;font:.78em var(--font-monospace);color:var(--text-faint)}
+.ae-log-i{flex:0 0 auto;display:flex;color:var(--interactive-accent);filter:drop-shadow(0 0 3px color-mix(in srgb,var(--interactive-accent) 70%,transparent))}
+.ae-log-i svg{width:15px;height:15px}
+.ae-log-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ae-log-k{flex:0 0 auto;font-size:.72em;color:var(--text-faint)}
+.ae-log-row.is-old{opacity:.55}
+.ae-log-empty{font-size:.85em;color:var(--text-faint);font-style:italic}
+`;
+function aeLogRender(el, app, day, selfPath) {
+  const css = document.getElementById("ae-log-css") || document.head.createEl("style", { attr: { id: "ae-log-css" } });
+  if (css.textContent !== AE_LOG_CSS) css.textContent = AE_LOG_CSS;
+  const box = el.createDiv({ cls: "ae-log" });
+  const items = [];
+  for (const f of app.vault.getMarkdownFiles()) {
+    if (f.path === selfPath || f.path.startsWith("System/") || (typeof parseDailyName === "function" && parseDailyName(f.basename))) continue;
+    const fm = app.metadataCache.getFileCache(f)?.frontmatter;
+    if (!fm || String(fm.date || "").slice(0, 10) !== day) continue;
+    const type = String(fm.type || "").toLowerCase();
+    const kind = f.path.includes("/Discord/") ? "discord" : AE_LOG_KINDS[type] ? type : "capture";
+    const c = new Date(f.stat.ctime), sameDay = calIso(c) === day;
+    items.push({ f, kind, title: fm.title || f.basename, time: sameDay ? c.toTimeString().slice(0, 5) : "", sort: sameDay ? f.stat.ctime : 0, old: /archiv|done/.test(String(fm.status || "")) });
+  }
+  if (!items.length) { box.createDiv({ cls: "ae-log-empty", text: "Nothing captured yet. Captures filed today appear here." }); return; }
+  items.sort((a, b) => b.sort - a.sort);
+  const counts = {};
+  for (const it of items) counts[it.kind] = (counts[it.kind] || 0) + 1;
+  box.createDiv({ cls: "ae-log-sum", text: Object.entries(counts).map(([k, n]) => `${n} ${AE_LOG_KINDS[k][1]}${n > 1 && !/money|Discord/.test(AE_LOG_KINDS[k][1]) ? "s" : ""}`).join(" · ") });
+  for (const it of items) {
+    const row = box.createDiv({ cls: "ae-log-row" + (it.old ? " is-old" : ""), attr: { title: it.f.path } });
+    row.createSpan({ cls: "ae-log-t", text: it.time });
+    require("obsidian").setIcon(row.createSpan({ cls: "ae-log-i" }), AE_LOG_KINDS[it.kind][0]);
+    row.createSpan({ cls: "ae-log-n", text: it.title });
+    row.createSpan({ cls: "ae-log-k", text: AE_LOG_KINDS[it.kind][1] });
+    row.onclick = (e) => app.workspace.getLeaf(e.ctrlKey || e.metaKey ? "tab" : false).openFile(it.f);
+  }
+}
+// The day a note is about: a daily note's name, else its `date`, else today.
+function aeNoteDay(app, path) {
+  const f = path && app.vault.getAbstractFileByPath(path);
+  const d = f && parseDailyName ? parseDailyName(f.basename) : null;
+  if (d) return calIso(d);
+  const fm = f && app.metadataCache.getFileCache(f)?.frontmatter;
+  if (fm && /^\d{4}-\d{2}-\d{2}/.test(String(fm.date || ""))) return String(fm.date).slice(0, 10);
+  return calIso(new Date());
+}
+
+// ── The daily note's live blocks (b1u 2026-12-05: Gaia's sections and interstitial, bullet-journal logging) ──
+// ```ae-day``` lists the tasks due that day or overdue, and offers yesterday's unticked items (Carry over: copied
+// under today's ## Tasks, and marked migrated "- [>]" in yesterday's note, as a bullet journal does).
+async function aeEnsureDay(app, d = new Date()) {
+  const full = dailyPath(d), path = full + ".md";
+  let f = app.vault.getAbstractFileByPath(path);
+  if (f) return f;
+  const cut = full.lastIndexOf("/"), folder = full.slice(0, cut), name = full.slice(cut + 1);
+  const templateFile = app.vault.getAbstractFileByPath(CONFIG.DAILY_TEMPLATE_PATH);
+  const tp = app.plugins.plugins["templater-obsidian"]?.templater;
+  if (!templateFile || !tp) throw new Error("the daily note template or Templater is missing");
+  await app.vault.createFolder(folder).catch(() => {});
+  await tp.create_new_note_from_template(templateFile, app.vault.getAbstractFileByPath(folder), name, false);
+  for (let i = 0; i < 20 && !(f = app.vault.getAbstractFileByPath(path)); i++) await new Promise((r) => setTimeout(r, 100));
+  return f;
+}
+// Appends `line` under `## <heading>` (before the next heading), adding the heading at the end if it's missing.
+async function aeAppendUnder(app, f, heading, line) {
+  await app.vault.process(f, (t) => {
+    const lines = t.split("\n"), h = lines.findIndex((l) => l.trim().toLowerCase() === `## ${heading}`.toLowerCase());
+    if (h < 0) return t.replace(/\s*$/, "\n\n") + `## ${heading}\n${line}\n`;
+    let end = lines.findIndex((l, i) => i > h && /^#{1,2}\s/.test(l));
+    if (end < 0) end = lines.length;
+    let at = end;
+    while (at > h + 1 && !lines[at - 1].trim()) at--;
+    lines.splice(at, 0, line);
+    return lines.join("\n");
+  });
+}
+async function aeDayRender(el, plugin, ctx) {
+  const app = plugin.app, day = aeNoteDay(app, ctx.sourcePath);
+  const box = el.createDiv({ cls: "ae-day" });
+  // Due that day or overdue: task notes with a due (or calendar) date, not done.
+  const due = [];
+  for (const f of app.vault.getMarkdownFiles()) {
+    const fm = app.metadataCache.getFileCache(f)?.frontmatter;
+    if (!fm || String(fm.type || "").toLowerCase() !== "task") continue;
+    if (["done", "archived"].includes(String(fm.status || "").toLowerCase())) continue;
+    const d = String(fm.due || fm.calendar || "").slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d <= day) due.push([d, f]);
+  }
+  due.sort((a, b) => a[0].localeCompare(b[0]));
+  if (due.length) {
+    const ul = box.createEl("ul", { cls: "ae-day-due" });
+    for (const [d, f] of due.slice(0, 5)) {
+      const li = ul.createEl("li");
+      const a = li.createEl("a", { cls: "internal-link", text: f.basename, attr: { href: f.path, "data-href": f.path } });
+      a.addEventListener("click", (e) => { e.preventDefault(); app.workspace.openLinkText(f.path, ctx.sourcePath, e.ctrlKey || e.metaKey); });
+      li.createSpan({ cls: "ae-day-when", text: d < day ? `  · overdue since ${d}` : "  · due today" });
+    }
+    if (due.length > 5) box.createDiv({ cls: "ae-day-more", text: `and ${due.length - 5} more overdue (Tasks page).` });
+  } else box.createDiv({ cls: "ae-day-none", text: "Nothing due." });
+  // Carry over: yesterday's unticked "- [ ]" lines.
+  const [y, m, dd] = day.split("-").map(Number), prev = new Date(y, m - 1, dd - 1, 12);
+  const pf = app.vault.getAbstractFileByPath(dailyPath(prev) + ".md");
+  if (!pf) return;
+  const open = (await app.vault.cachedRead(pf)).split("\n").filter((l) => /^\s*- \[ \] \S/.test(l));
+  if (!open.length) return;
+  const row = box.createDiv({ cls: "ae-day-carry" });
+  row.createSpan({ text: `${open.length} unticked from yesterday. ` });
+  const b = row.createEl("button", { text: "Carry over" });
+  b.addEventListener("click", async () => {
+    b.disabled = true;
+    const here = app.vault.getAbstractFileByPath(ctx.sourcePath);
+    const plan = /^## Tasks\s*$/m.test(await app.vault.cachedRead(here)) ? "Tasks" : "Plan";
+    for (const l of open) await aeAppendUnder(app, here, plan, l.trim());
+    await app.vault.process(pf, (t) => t.split("\n").map((l) => (open.includes(l) ? l.replace("- [ ]", "- [>]") : l)).join("\n"));
+    row.setText(`Carried over ${open.length}; marked migrated in yesterday's note.`);
+  });
+}
+
 // ── Updates (G-079, b1u 2026-12-03: a downloaded vault must not be stuck on its first version) ──
 // The vault's version lives in .obsidian/aether-build.json ("version"). Once a day the Loader asks GitHub for the
 // repository's latest release; a newer tag is offered in a notice and in Settings. Updating downloads that
@@ -2832,6 +3955,7 @@ const AE_STRINGS_EN = {
     "an idea worth keeping #idea", "+20 refund #returns", "call the clinic about results", "-12 lunch #eating-out"],
   "main.capture.in": "{arrow} {amount} in: ", "main.capture.out": "{arrow} {amount} out: ",
   "main.capture.filed": "Captured to the Inbox: ",
+  "main.capture.logged": "Logged in today's note: ",
   "tut.pill": "Getting started · {done}/{total}",
   "tut.skip": "Esc to skip",
   "tut.cap.title": "Capture",
@@ -12439,6 +13563,19 @@ function aeMainBuild(plugin, leaf, host, file) {
     if (!text) { input.focus(); return; }
     capBtn.disabled = true;
     try {
+      // "> food -- coffee": a timestamped line in today's ## Log, not a new note (b1u 2026-12-05, interstitial log).
+      if (/^>\s*\S/.test(text)) {
+        const f = await aeEnsureDay(app);
+        const now = new Date(), hm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+        await aeAppendUnder(app, f, "Log", `- ${hm} ${text.replace(/^>\s*/, "")}`);
+        input.value = "";
+        capNote.empty();
+        capNote.createSpan({ text: aeT("main.capture.logged") });
+        const a = capNote.createEl("a", { text: f.basename, attr: { href: "#" } });
+        a.addEventListener("click", (ev) => { ev.preventDefault(); openFile(f.path)(ev); }); a._aeLink = f.path;
+        try { cap.__aeOnFiled?.(f, false, "log"); } catch (e) { /* tutorial gone */ }
+        return;
+      }
       // "+850 paycheck" or "-45 groceries #food": money, filed as a finance record (aeFinQuickAdd in main.js).
       if (/^[+\-−]\s*(?:[^\s\d]{1,3}\s*)?\d/.test(text) && typeof aeFinQuickAdd === "function") {
         const r = await aeFinQuickAdd(app, text.replace(/^−/, "-"));
@@ -17021,6 +18158,15 @@ class AetherLoaderPlugin extends Plugin {
         } catch (e) { console.warn("[ÆL] start graph:", e); }
       });
     });
+    // The signifier guide, docked as a reference panel in the right sidebar (as b1u docks a glyph guide by dragging
+    // a note there). Reuses the panel if it's already open.
+    this.addCommand({ id: "signifiers-sidebar", name: "Signifiers: open in the sidebar", callback: async () => {
+      const f = this.app.vault.getAbstractFileByPath("System/Docs/Signifiers.md");
+      if (!f) { new Notice("System/Docs/Signifiers.md is missing."); return; }
+      let leaf = this.app.workspace.getLeavesOfType("markdown").find((l) => l.view?.file === f && l.getRoot() === this.app.workspace.rightSplit);
+      if (!leaf) { leaf = this.app.workspace.getRightLeaf(false); await leaf.openFile(f, { state: { mode: "preview" } }); }
+      this.app.workspace.revealLeaf(leaf);
+    } });
     this.addCommand({ id: "update-check", name: "Check for Æther updates", callback: async () => {
       const r = await aeUpdateCheck(this, true);
       if (r.state === "available") aeUpdateApply(this, r.rel);
@@ -17058,6 +18204,32 @@ class AetherLoaderPlugin extends Plugin {
     // G-102: time in vault, the merits block (```ae-merits```), and a refresh of earned merits now and hourly.
     try {
       aeTimeTrack(this);
+      this.registerMarkdownCodeBlockProcessor("ae-tarot", (src, el, ctx) => { if (this.settings.tarotDraw) aeTarotRender(el, this.app, aeNoteDay(this.app, ctx.sourcePath), ctx); });
+      this.registerMarkdownCodeBlockProcessor("ae-done", (src, el, ctx) => {
+        try { aeDoneRender(el, this.app, aeNoteDay(this.app, ctx.sourcePath), ctx.sourcePath); } catch (e) { console.error("[ÆL] done block failed:", e); }
+      });
+      // The Dual Daily's Scratchpad rail, on every daily note.
+      const scratch = () => setTimeout(() => aeScratchSweep(this), 60);
+      this.registerEvent(this.app.workspace.on("file-open", scratch));
+      this.registerEvent(this.app.workspace.on("layout-change", scratch));
+      this.app.workspace.onLayoutReady(scratch);
+      this.register(() => document.querySelectorAll(".ae-scratch").forEach((r) => { r.__aeStop?.(); r.remove(); }));
+      this.registerMarkdownCodeBlockProcessor("ae-checkin", (src, el, ctx) => {
+        if (!this.settings.checkinOn) return;
+        try { aeCheckinRender(el, this.app, this, ctx.sourcePath); } catch (e) { console.error("[ÆL] check-in failed:", e); }
+      });
+      this.registerMarkdownCodeBlockProcessor("ae-log", (src, el, ctx) => {
+        const draw = () => { try { el.empty(); aeLogRender(el, this.app, aeNoteDay(this.app, ctx.sourcePath), ctx.sourcePath); } catch (e) { console.error("[ÆL] log block failed:", e); } };
+        draw();
+        // Live: a capture filed (or archived) while the daily note is open shows up without reopening it.
+        const child = new (require("obsidian").MarkdownRenderChild)(el);
+        let t = 0;
+        const soon = (f) => { if (f?.path !== ctx.sourcePath) { clearTimeout(t); t = setTimeout(draw, 400); } };
+        child.registerEvent(this.app.metadataCache.on("changed", soon));
+        child.registerEvent(this.app.vault.on("delete", soon));
+        ctx.addChild(child);
+      });
+      this.registerMarkdownCodeBlockProcessor("ae-day", (src, el, ctx) => { aeDayRender(el, this, ctx).catch((e) => console.error("[ÆL] day block failed:", e)); });
       this.registerMarkdownCodeBlockProcessor("ae-merits", (src, el) => { aeMeritsRender(el, this).catch((e) => console.error("[ÆL] merits failed:", e)); });
       this.registerMarkdownCodeBlockProcessor("ae-finance", (src, el) => { aeFinanceRender(el, this).catch((e) => console.error("[ÆL] finance failed:", e)); });
       this.registerMarkdownCodeBlockProcessor("ae-landing", (src, el) => { aeLandingRender(el, this, src).catch((e) => console.error("[ÆL] landing failed:", e)); });
@@ -18026,6 +19198,10 @@ class AetherLoaderSettingTab extends PluginSettingTab {
 
     // ── Main screen ──
     section("main", "Main screen", "Greeting, weather, merits");
+    toggle("checkinOn", "Daily check-in", "A quiet row in each daily note: mood, energy, sleep and the day on a 1–5 scale, and your habits below. One tap each, saved to the note's properties. No reminders, no streaks; skip it and it stays empty.");
+    row("Check-in habits", "Comma-separated, shown as tap-to-toggle chips under the check-in.")
+      .addText(t => t.setPlaceholder("Water, Move, Outside, Read").setValue((S.checkinHabits || []).join(", ")).onChange(async v => { await set("checkinHabits", v.split(",").map((x) => x.trim()).filter(Boolean), "none"); }));
+    toggle("tarotDraw", "Daily draw", "The Æther tarot: one card a day at the top of each daily note, in the accent colours. The same card all day on every device; drawn here, nothing is fetched.");
     row("Greeting name", "Used in Main's greeting. Blank uses your OS username.")
       .addText(t => t.setPlaceholder(ph("(OS username)")).setValue(S.userName).onChange(async v => { await set("userName", v, "splash"); }));
     row("OpenWeather API key", "Live weather for the chip, the sky and the greeting. Stored in data.json, which is git-ignored. A new key can take up to two hours to work.")

@@ -80,3 +80,29 @@ if (alreadyThere) {
   await tp.file.move(`${folderPath}/${name}`);
 }
 _%>
+```ae-tarot
+```
+```ae-checkin
+```
+
+## Morning
+
+## Plan
+```ae-day
+```
+
+## Log
+```ae-log
+```
+
+## Done
+```ae-done
+```
+
+## Notes and ideas
+
+## Digest
+
+## Good fortunes
+
+## Reflection

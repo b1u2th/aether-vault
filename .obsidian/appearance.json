@@ -4,6 +4,7 @@
     "toolbar",
     "aether-full",
     "aether-empty",
-    "aether-boot"
+    "aether-boot",
+    "aether-checkboxes"
   ]
 }

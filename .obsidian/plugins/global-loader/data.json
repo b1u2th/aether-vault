@@ -1,4 +1,12 @@
 {
+  "tarotDraw": true,
+  "checkinOn": false,
+  "checkinHabits": [
+    "Water",
+    "Move",
+    "Outside",
+    "Read"
+  ],
   "updateCheck": true,
   "updateRepo": "b1u2th/aether-vault",
   "updateLastCheck": 0,
