@@ -6,9 +6,16 @@ Applies to the code in this repository: the Æther Loader and Æther 3D Graph
 plugins (.obsidian/plugins/global-loader, .obsidian/plugins/aether-graph-3d),
 the Glass theme, the CSS snippets, and the scripts in System/Scripts.
 Everything else is content, covered by LICENSE-CONTENT. Bundled third-party
-plugins (Dataview, Templater, Datacore, Iconic) and bundled libraries (three.js
-in the 3D graph, @iconify/utils in System/Scripts/iconify-utils.bundle.js)
-keep their own licences.
+plugins and libraries keep their own licences, and their licence texts ship
+beside them:
+  - Dataview, Datacore (MIT), Iconic (MIT-0): LICENSE in each plugin folder.
+  - Templater (AGPL-3.0): LICENSE and SOURCE.txt (where its source is) in
+    .obsidian/plugins/templater-obsidian. It is a separate plugin, bundled
+    unmodified; none of its code is part of Æther.
+  - three.js and d3-force-3d with its d3 modules (MIT, ISC), compiled into the
+    3D graph: .obsidian/plugins/aether-graph-3d/THIRD-PARTY-NOTICES.txt.
+  - @iconify/utils (MIT) in System/Scripts/iconify-utils.bundle.js.
+  - Map data, icons and other assets: listed in LICENSE-CONTENT.
 
 For commercial use, ask: https://github.com/b1u2th
 

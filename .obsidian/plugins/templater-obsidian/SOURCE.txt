@@ -1,0 +1,6 @@
+Templater 2.19.0 by SilentVoid13, bundled unmodified, under the GNU Affero General Public License v3 (LICENSE, beside this file).
+
+Source code for this exact version:
+https://github.com/SilentVoid13/Templater/tree/2.19.0
+
+It is a separate plugin. Æther does not include, copy or modify any of its code; Æther's own code is under its own licence.
