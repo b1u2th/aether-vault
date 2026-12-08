@@ -1,10 +1,12 @@
 # Thanks
 
-Æther is free. These people's tips help keep it going, and each said yes to being named here.
+Æther is free, and made possible thanks to:
 
-*Nobody yet. Tips on [itch.io](https://b1u2th.itch.io/aether) are optional; if you tip and would like your name or handle here, say so in the tip's note or by message.*
+- An anonymous supporter
 
-Names only, never amounts, and only with permission. The same list shows in Æther under Settings → Æther Loader → Advanced → Thanks, and arrives there with updates.
+Tips on [itch.io](https://b1u2th.itch.io/aether) are optional. If you tip and would like your name or handle here, say so in the tip's note or by message; otherwise you're thanked anonymously.
+
+Supporters are never listed with an amount. Named ones appear only with their permission; everyone else is thanked anonymously, by count. The same list shows in Æther under Settings → Æther Loader → Advanced → Thanks, and arrives there with updates.
 
 ## Bundled work
 

@@ -376,7 +376,7 @@ settings:
   --graph-node-tag:        rgba(217, 201, 94, 0.70);
   --graph-node-attachment: rgba(105, 219, 124, 0.70);
   --graph-line:            rgba(255, 255, 255, 0.08);
-  --graph-text:            #7a788f;
+  --graph-text:            #d6d4ee;   /* was the muted #7a788f: labels washed out over lines (b1u 2026-12-07) */
 
   /* Tags */
   --tag-color:              rgba(94, 119, 217, 0.90);
@@ -762,7 +762,7 @@ settings:
   --graph-node-tag:        rgba(187, 119, 0, 0.70);
   --graph-node-attachment: rgba(34, 119, 68, 0.70);
   --graph-line:            rgba(0, 0, 0, 0.10);
-  --graph-text:            #9a98b0;
+  --graph-text:            #34324a;   /* was #9a98b0, pale on the light background */
 
   /* Tags */
   --tag-color:              rgba(74, 110, 217, 0.90);
