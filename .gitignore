@@ -35,7 +35,8 @@ System/Assets/topo/home*
 
 # Personal content: keep your own notes out of this repository
 System/Agents/Intake/
-System/Agents/Map/
+# System/Agents/Map/ ships: its layout files and hub notes are the starter helix (without them the graph
+# never takes its shape, 0.1.0-0.1.1). Your own vault's map is regenerated over them.
 System/Imports/*
 !System/Imports/.gitkeep
 

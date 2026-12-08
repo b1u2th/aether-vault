@@ -1,0 +1,135 @@
+{
+  "version": 3,
+  "generated-by": "cortex/tools/graph_map.py",
+  "how": "Edit freely, your values are kept; the graph follows within about 20 s of a save. chakras: crown to root, each with a hue and the hubs on the spine there (map note names; Main is the waist). Distances in graph units. See System/Docs/Living graph.md.",
+  "chakras": [
+    {
+      "name": "crown",
+      "hue": 275,
+      "hubs": [
+        "Æther Map",
+        "Map · System"
+      ]
+    },
+    {
+      "name": "third eye",
+      "hue": 235,
+      "hubs": [
+        "Map · Reference",
+        "Map · Inbox · Study",
+        "Map · Inbox · Evergreen",
+        "Map · Start Here"
+      ]
+    },
+    {
+      "name": "throat",
+      "hue": 195,
+      "hubs": [
+        "Map · Inbox",
+        "Map · Inbox · Capture",
+        "Map · Inbox · Signal",
+        "Map · Inbox · Discord",
+        "Map · Inbox · Digest"
+      ]
+    },
+    {
+      "name": "heart",
+      "hue": 135,
+      "hubs": [
+        "Main",
+        "Map · People",
+        "Map · Organizations",
+        "Map · Inbox · Journal"
+      ]
+    },
+    {
+      "name": "solar plexus",
+      "hue": 50,
+      "hubs": [
+        "Map · Inbox · Tasks",
+        "Map · Projects",
+        "Map · Repos"
+      ]
+    },
+    {
+      "name": "sacral",
+      "hue": 25,
+      "hubs": [
+        "Map · Library",
+        "Map · Films",
+        "Map · Series",
+        "Map · Books"
+      ]
+    },
+    {
+      "name": "root",
+      "hue": 0,
+      "hubs": [
+        "Map · Calendar",
+        "Map · Daily notes",
+        "Map · Inbox · Finance",
+        "Map · Inbox · Health"
+      ]
+    }
+  ],
+  "spine": {
+    "gap": 1500,
+    "tierGap": 500,
+    "unfold": 380
+  },
+  "branches": {
+    "start": 700,
+    "step": 650,
+    "hourglass": 0.8,
+    "fan": 25,
+    "widenAt": 240,
+    "tilt": 6,
+    "crownFan": 80,
+    "rootFan": 75
+  },
+  "leaves": {
+    "mode": "pin",
+    "gap": 300,
+    "spacing": 160,
+    "rowGap": 160,
+    "fanMax": 70
+  },
+  "halo": {
+    "margin": 900,
+    "spacing": 140
+  },
+  "drift": {
+    "degPerMin": 0,
+    "everySecs": 60
+  },
+  "veins": {
+    "rest": 0.35,
+    "active": 0.8,
+    "glow": 0,
+    "width": 1,
+    "links": 0.45,
+    "smallLinks": 0.55,
+    "color": "#c9a45c"
+  },
+  "glow": {
+    "spine": 0.22
+  },
+  "links": {
+    "bundle": true,
+    "strength": 0.92,
+    "rest": 0.1
+  },
+  "shape": "helix",
+  "dna": {
+    "amplitude": 1800,
+    "rung": 210,
+    "perRung": 5,
+    "turn": 28,
+    "cross": 0.35,
+    "bandGap": 3,
+    "order": "meaning",
+    "resort": 1,
+    "drift": 0.03
+  },
+  "forces": {}
+}
