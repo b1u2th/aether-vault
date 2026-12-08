@@ -16682,12 +16682,22 @@ function aeGlOrganism(view, r, ctl, o, getLayer) {
     const q = pts.map(([x, y], i) => [beta * x + (1 - beta) * (x0 + ((xn - x0) * i) / n), beta * y + (1 - beta) * (y0 + ((yn - y0) * i) / n)]);
     g.moveTo(q[0][0], q[0][1]);
     if (q.length < 3) { g.lineTo(q[1][0], q[1][1]); return; }
+    // Each curve as ROUTE_SEGS straight pieces (b1u 2026-12-08: graph load froze the window ~3 s). PIXI's
+    // quadraticCurveTo splits a curve every 10 units up to 2048 pieces, and graph units are huge (scale ~0.08), so
+    // ~2k hairline routes became millions of points to build and upload on each redraw. 8 look the same at 1 px.
+    let cx = q[0][0], cy = q[0][1];
     for (let i = 1; i < q.length - 1; i++) {
-      const mx = (q[i][0] + q[i + 1][0]) / 2, my = (q[i][1] + q[i + 1][1]) / 2;
-      if (i === q.length - 2) g.quadraticCurveTo(q[i][0], q[i][1], q[i + 1][0], q[i + 1][1]);
-      else g.quadraticCurveTo(q[i][0], q[i][1], mx, my);
+      const last = i === q.length - 2;
+      const ex = last ? q[i + 1][0] : (q[i][0] + q[i + 1][0]) / 2, ey = last ? q[i + 1][1] : (q[i][1] + q[i + 1][1]) / 2;
+      const kx = q[i][0], ky = q[i][1];
+      for (let s = 1; s <= ROUTE_SEGS; s++) {
+        const t = s / ROUTE_SEGS, u = 1 - t;
+        g.lineTo(u * u * cx + 2 * u * t * kx + t * t * ex, u * u * cy + 2 * u * t * ky + t * t * ey);
+      }
+      cx = ex; cy = ey;
     }
   };
+  const ROUTE_SEGS = 8;
   // The same curve strokeRoute draws, as a polyline (graph units): for the suggested links' dashes and hit-test.
   const bundleLine = (a, b) => {
     const B = bundleCfg();
