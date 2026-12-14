@@ -7429,7 +7429,7 @@ function renderSplashScreen(dv, app, settings = {}, opts = {}) {
     const chip = fadeWrap.createEl("div", { attr: { style: "display:flex;align-items:center;gap:8px;margin-top:14px;padding:6px 14px;border-radius:999px;border:1px solid color-mix(in srgb, var(--interactive-accent) 40%, transparent);background:rgba(var(--mono-rgb-100),0.03);font-size:12px;letter-spacing:0.5px;" } });
     const wic = chip.createEl("div", { attr: { style: "color:var(--interactive-accent);display:flex;" } });
     wic.innerHTML = renderIcon(wT > 0.5 ? "moon" : "sun", { width: "14", height: "14" });
-    chip.createEl("span", { text: (wT > 0.5 ? "16° Clear skies" : "27° Sunny") + " · Sandpoint, ID" });
+    chip.createEl("span", { text: (wT > 0.5 ? "16° Clear skies" : "27° Sunny") });
     if (AETHER_RT.debug) chip.createEl("span", { text: "mock · openweather pending", attr: { style: "font-family:var(--font-monospace);font-size:9px;text-transform:uppercase;letter-spacing:1px;opacity:0.55;border-left:1px solid color-mix(in srgb, var(--interactive-accent) 35%, transparent);padding-left:8px;" } });
   }
 
