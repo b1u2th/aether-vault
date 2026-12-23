@@ -2751,7 +2751,9 @@ function aeHideNavDuringSplash(app) {
   const was = nav.isVisible; try { nav.hide(); } catch { return; }
   const t0 = Date.now();
   const iv = window.setInterval(() => {
-    if (document.querySelector(".ae-boot") && Date.now() - t0 < 15000) return;
+    // Obsidian shows the navbar again on its own (layout, scroll); keep it down while the splash, or its
+    // changelog card (read at leisure, so up to two minutes), is up.
+    if (document.querySelector(".ae-boot") && Date.now() - t0 < 130000) { if (nav.isVisible) { try { nav.hide(); } catch {} } return; }
     window.clearInterval(iv); if (was) { try { nav.show(); } catch {} }
   }, 150);
 }
@@ -12152,7 +12154,25 @@ class AeLens {
 // workspace is ready. Click, tap or any key skips it. Obsidian's own loading
 // screen comes before any plugin runs; snippets/aether-boot.css recolours it
 // to the same ground so the hand-over has no flash.
-function aeBootSplash(plugin, { force = false } = {}) {
+// What's new, shown once in the startup animation after an update (b1u 2026-12-23: "a changelog appearing before
+// the startup reveals the app"). One entry per release, newest first; it ships inside the Loader, so an update
+// brings its own notes. Keep it short: a few lines read at a glance, the full notes live on GitHub and itch.io.
+const AE_CHANGELOG = {
+  "0.1.5": {
+    lead: "Made for Obsidian 1.16, mostly on phones.",
+    items: [
+      ["menu", "The toolbar folds into the Æ button beside Obsidian's +, with the note's title above it."],
+      ["panel-right-open", "The scratchpad swipes open and closes in order with the sidebars, at full height."],
+      ["zap", "Obsidian's Quick Capture notes are filed like the capture bar's."],
+      ["layout-grid", "The new tab fits one screen, with a Home button."],
+      ["bot", "Your assistant's name is a setting."],
+    ],
+  },
+};
+const AE_TIP_URL = "https://b1u2th.itch.io/aether";
+const AE_NEWS_KEY = "ae-news-seen";
+
+function aeBootSplash(plugin, { force = false, news = false } = {}) {
   const app = plugin.app, S = plugin.settings;
   if (document.querySelector(".ae-boot")) return;
   // A plugin reload mid-session must not replay it, but a cold start must play it even if the workspace was
@@ -12199,6 +12219,41 @@ function aeBootSplash(plugin, { force = false } = {}) {
     app.vault.adapter.read(`${app.vault.configDir}/aether-build.json`).then((t) => JSON.parse(t).version || "?").catch(() => "working copy")
       .then((ver) => { r.v.setText("> " + "Æther".padEnd(18) + ver); }); }
   const workspace = { at: 0.5, ln: log.createSpan({ cls: "ae-boot-ln", text: "> " + "workspace".padEnd(18) + "ready" }) };
+  // The changelog card: shown after an update (the updater writes "updated" into aether-build.json) to a release
+  // this device hasn't seen, or on demand ("What's new"). A fresh vault and a working copy don't show it.
+  let newsVer = null;
+  const latest = Object.keys(AE_CHANGELOG)[0];
+  if (news) newsVer = latest;
+  else app.vault.adapter.read(`${app.vault.configDir}/aether-build.json`).then((t) => {
+    const b = JSON.parse(t), v = String(b.version || "");
+    let seenV = null; try { seenV = localStorage.getItem(AE_NEWS_KEY); } catch {}
+    if (b.updated && AE_CHANGELOG[v] && seenV !== v) newsVer = v;
+    else if (!seenV && AE_CHANGELOG[v]) { try { localStorage.setItem(AE_NEWS_KEY, v); } catch {} }
+  }).catch(() => {});
+  let newsShown = false;
+  const showNews = () => {
+    const c = AE_CHANGELOG[newsVer]; if (!c) return;
+    newsShown = true;
+    try { localStorage.setItem(AE_NEWS_KEY, newsVer); } catch {}
+    reveal.classList.add("has-news");
+    const card = reveal.createDiv({ cls: "ae-boot-news" });
+    const head = card.createDiv({ cls: "ae-boot-news-head" });
+    head.createSpan({ cls: "ae-boot-news-tag", text: `What's new in ${newsVer}` });
+    card.createDiv({ cls: "ae-boot-news-lead", text: c.lead });
+    const ul = card.createEl("ul", { cls: "ae-boot-news-list" });
+    c.items.forEach(([icon, text], i) => {
+      const li = ul.createEl("li"); li.style.transitionDelay = `${0.25 + i * 0.08}s`;
+      aeIconEl(li, icon, "ae-ico ae-boot-news-ico"); li.createSpan({ text });
+    });
+    const foot = card.createDiv({ cls: "ae-boot-news-foot" });
+    const tip = foot.createEl("a", { cls: "ae-boot-news-tip", text: "Æther is free. Tips keep it going ♥", attr: { href: AE_TIP_URL } });
+    aeIconEl(tip, "coffee", "ae-ico ae-boot-news-ico");
+    tip.addEventListener("pointerdown", (e) => e.stopPropagation());
+    tip.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); window.open(AE_TIP_URL); });
+    foot.createSpan({ cls: "ae-boot-news-go", text: aeIsMobile(app) ? "Tap to continue" : "Click or press any key" });
+    requestAnimationFrame(() => card.classList.add("is-on"));
+    stat.textContent = "ready";
+  };
   const bar = el.createDiv({ cls: "ae-boot-bar" });
   bar.createSpan({ cls: "ae-boot-brand", text: "ÆTHER" });
   const fill = bar.createDiv({ cls: "ae-boot-track" }).createDiv({ cls: "ae-boot-fill" });
@@ -12209,6 +12264,13 @@ function aeBootSplash(plugin, { force = false } = {}) {
   const finish = () => {
     if (done) return; done = true;
     el.classList.add("is-leaving");
+    // The tap that dismisses the splash must not land on the note behind it once the splash stops catching
+    // touches (b1u 2026-12-23: tapping the card made a Study note). Swallow the rest of that tap.
+    const until = performance.now() + 700;
+    const eat = (e) => { if (performance.now() > until) return off(); if (e.target?.closest?.(".ae-boot")) return; e.preventDefault(); e.stopImmediatePropagation(); };
+    const EV = ["pointerup", "mouseup", "touchend", "click"];
+    const off = () => EV.forEach((t) => window.removeEventListener(t, eat, true));
+    EV.forEach((t) => window.addEventListener(t, eat, true)); setTimeout(off, 750);
     window.removeEventListener("keydown", finish, true);
     setTimeout(() => { lens.destroy(); el.remove(); }, 480);
   };
@@ -12228,13 +12290,18 @@ function aeBootSplash(plugin, { force = false } = {}) {
       fill.style.transform = `scaleX(${layoutReady ? eased : Math.min(eased, 0.92)})`;
       stat.textContent = (p >= 0.56 && layoutReady) ? "ready" : "loading";
       reveal.classList.toggle("is-on", p >= 0.84);
+      if (newsVer && !newsShown && p >= 0.84) showNews();
+      if (newsShown) return;   // the card waits for a tap or a key
       if (p >= 0.995 && layoutReady) { if (!endAt) endAt = performance.now(); if (performance.now() - endAt > 700) finish(); }
     },
     onFail: () => setTimeout(finish, 1200),
   });
   el.addEventListener("pointerdown", finish);
   window.addEventListener("keydown", finish, true);
-  setTimeout(finish, 20000); // never trap the app behind the splash
+  // Never trap the app behind the splash; the changelog card gets longer to be read.
+  const guard = () => { if (newsShown && performance.now() < guardAt + 120000) return setTimeout(guard, 2000); finish(); };
+  const guardAt = performance.now(); setTimeout(guard, 20000);
+  bar.createSpan({ cls: "ae-boot-skip", text: aeIsMobile(app) ? "tap to skip" : "click to skip" });
   return { finish };
 }
 
@@ -12412,6 +12479,21 @@ body[inert]{background:#0e0d17!important}body.theme-light[inert]{background:#f4f
 .ae-boot-brand{font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--ae-tone-b)}
 .ae-boot-track{flex:1;height:2px;border-radius:999px;background:var(--ae-line);overflow:hidden}
 .ae-boot-fill{height:100%;background:linear-gradient(90deg,var(--ae-tone-b),var(--ae-tone-a));transform-origin:0 50%;transform:scaleX(0)}
+.ae-boot-skip{font-family:var(--font-monospace);font-size:10px;color:var(--ae-muted);opacity:.8;white-space:nowrap}
+.ae-boot .ae-boot-reveal.has-news{top:max(16%,112px)}
+.ae-boot:has(.ae-boot-news) .ae-boot-skip{display:none}
+.ae-boot-news{width:min(460px,100%);margin-top:14px;padding:16px 18px 14px;box-sizing:border-box;text-align:left;border-radius:18px;background:var(--ae-glass);border:1px solid var(--ae-line);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);opacity:0;transform:translateY(8px) scale(.98);transition:opacity .5s ease,transform .5s cubic-bezier(.2,.9,.3,1)}
+.ae-boot-news.is-on{opacity:1;transform:none}
+.ae-boot-news-tag{font-family:var(--font-monospace);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ae-tone-a)}
+.ae-boot-news-lead{margin:6px 0 10px;font-size:15px;font-weight:600;line-height:1.35}
+.ae-boot-news-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.ae-boot-news-list li{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;line-height:1.4;color:var(--ae-soft);opacity:0;transform:translateY(6px);transition:opacity .4s ease,transform .4s ease}
+.ae-boot-news.is-on .ae-boot-news-list li{opacity:1;transform:none}
+.ae-boot .ae-boot-news-ico{flex:none;display:inline-flex;color:var(--ae-tone-a);margin-top:1px}.ae-boot-news-ico svg{width:16px;height:16px}
+.ae-boot-news-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;padding-top:10px;border-top:1px solid var(--ae-line)}
+.ae-boot-news-tip{display:inline-flex;gap:8px;align-items:center;font-size:12.5px;color:var(--ae-tone-b);text-decoration:none}
+.ae-boot-news-go{font-family:var(--font-monospace);font-size:10.5px;color:var(--ae-muted)}
 .ae-boot-stat{font-family:var(--font-monospace);font-size:11px;color:var(--ae-soft);min-width:60px;text-align:right}
 .is-mobile .ae-boot-reveal{top:35%}
 .is-mobile .ae-boot-log{left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 80px);font-size:11px;line-height:18px}
@@ -19372,6 +19454,7 @@ class AetherLoaderPlugin extends Plugin {
       this.app.vault.adapter.write(`${this.manifest.dir}/boot-trace-${this.app.isMobile ? "mobile" : "desktop"}.json`,
         JSON.stringify(t, null, 1)).catch(() => {});
     }, 1500));
+    this.addCommand({ id: "whats-new", name: "What's new", callback: () => { aeBootSplash(this, { force: true, news: true }); aeHideNavDuringSplash(this.app); } });
     this.addCommand({ id: "replay-startup-animation", name: "Replay startup animation", callback: () => { aeBootSplash(this, { force: true }); aeHideNavDuringSplash(this.app); } });
     this.app.workspace.onLayoutReady(() => {
       const t = setTimeout(() => aeUpdateCheck(this).catch((e) => console.warn("[ÆL] update check:", e)), 30000);
