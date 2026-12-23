@@ -80,10 +80,10 @@ views:
       - created
       - goal
   - type: table
-    name: b1u2th
+    name: Assistant
     filters:
       and:
-        - note["to"] == "b1u2th"
+        - note["to"] == "assistant"
         - status != "closed"
     order:
       - file.name

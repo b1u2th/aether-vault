@@ -4292,7 +4292,7 @@ async function aeMeritsRender(el, plugin) {
         b.setAttribute("aria-label", `${label[i]}: ${k === "minutes" ? hm(v) + (est ? " (estimated)" : "") : v}`);
       });
     }
-    if (anyEst && c.est) body.createDiv({ cls: "ae-dash-row-s", text: `Estimated from past records back to ${c.est.since}: note edits, your Claude Code prompts, messages to b1u2th, daily notes and goal lines${c.est.factor !== 1 ? `, scaled ×${c.est.factor} to match measured time` : "; it will be calibrated against measured time after two weeks of tracking"}.` });
+    if (anyEst && c.est) body.createDiv({ cls: "ae-dash-row-s", text: `Estimated from past records back to ${c.est.since}: note edits, your Claude Code prompts, messages to ${aeAgent("agent")}, daily notes and goal lines${c.est.factor !== 1 ? `, scaled ×${c.est.factor} to match measured time` : "; it will be calibrated against measured time after two weeks of tracking"}.` });
     const axis = body.createDiv({ cls: "ae-merits-axis" }); axis.createSpan({ text: label[0] }); axis.createSpan({ text: label[label.length - 1] });
   };
   for (const [u, t] of [["day", "days"], ["week", "weeks"], ["month", "months"], ...(c.est?.since ? [["all", "all"]] : [])]) {
@@ -4961,7 +4961,7 @@ async function aeFinanceData(app, y, m) {
   // a bare 156 is $156 shown as ¥, converted, never ¥156 (b1u 2026-11-18).
   const home = String(AETHER_RT.settings?.currency || "USD").toUpperCase();
   for (const f of app.vault.getMarkdownFiles()) {
-    // Templates aren't records, and b1u2th's Intake holds proposals until they're promoted.
+    // Templates aren't records, and the agent Intake holds proposals until they're promoted.
     if (f.path.includes("Templates/") || f.path.startsWith("System/Agents/")) continue;
     const fm = app.metadataCache.getFileCache(f)?.frontmatter;
     if (!fm || String(fm.type).toLowerCase() !== "finance") continue;
