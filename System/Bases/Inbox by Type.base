@@ -75,7 +75,9 @@ views:
     name: Journal
     filters:
       and:
-        - file.inFolder("Inbox")
+        - or:
+            - file.inFolder("Inbox")
+            - file.path.contains("/Scratchpads/")
         - type == "journal"
     order:
       - file.name

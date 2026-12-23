@@ -63,6 +63,7 @@
   "paletteGraphSync": true,
   "weatherEverywhere": false,
   "wallUnder": "off",
+  "assistantName": "",
   "wallStill": false,
   "wallDim": 45,
   "themePreset": "neon",

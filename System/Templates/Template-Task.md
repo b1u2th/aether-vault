@@ -10,7 +10,7 @@ due: # YYYY-MM-DD deadline (optional; places it on the calendar)
 calendar: # YYYY-MM-DD: the day it sits on the calendar (deliberate placement)
 start: # HH:MM, optional time block (needs calendar or due)
 duration: # minutes, optional (default 60 when start is set)
-owner: # operator | b1u2th | claude
+owner: # operator | assistant
 next: # one line, verb first
 review: # YYYY-MM-DD, when to look at this again
 goal: # G-NNN in the Hermes goal ledger (optional)

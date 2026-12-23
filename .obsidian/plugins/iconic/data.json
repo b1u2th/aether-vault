@@ -12,7 +12,7 @@
   "showQuickSwitcherIcons": true,
   "showMoveFileIcons": true,
   "showItemName": "desktop",
-  "biggerSearchResults": "mobile",
+  "useSearchKeywords": "on",
   "maxSearchResults": 50,
   "colorPicker1": "list",
   "colorPicker2": "rgb",
@@ -20,7 +20,6 @@
   "uncolorDrag": false,
   "uncolorSelect": false,
   "uncolorQuick": false,
-  "rememberDeletedItems": false,
   "maxBackups": 5,
   "dialogState": {
     "iconMode": true,
@@ -1781,6 +1780,71 @@
       "enabled": true
     },
     {
+      "id": "ae246",
+      "name": "Discord inbox",
+      "icon": "lucide-messages-square",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "is",
+          "value": "Inbox/Discord"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae247",
+      "name": "Discord DM (@name)",
+      "icon": "lucide-at-sign",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "startsWith",
+          "value": "Inbox/Discord/"
+        },
+        {
+          "source": "name",
+          "operator": "startsWith",
+          "value": "@"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "id": "ae248",
+      "name": "Discord server",
+      "icon": "lucide-hash",
+      "color": null,
+      "match": "all",
+      "conditions": [
+        {
+          "source": "path",
+          "operator": "startsWith",
+          "value": "Inbox/Discord/"
+        },
+        {
+          "source": "icon",
+          "operator": "!hasValue",
+          "value": ""
+        }
+      ],
+      "enabled": true
+    },
+    {
       "id": "ae245",
       "name": "Any other folder",
       "icon": "lucide-folder",
@@ -1800,5 +1864,7 @@
       ],
       "enabled": true
     }
-  ]
+  ],
+  "biggerSearchResults": "mobile",
+  "rememberDeletedItems": false
 }

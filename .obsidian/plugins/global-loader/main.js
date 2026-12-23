@@ -168,6 +168,7 @@ const DEFAULT_SETTINGS = {
   paletteGraphSync: true,          // keep the graph view's colour groups on the Æther palette
   weatherEverywhere: false,
   wallUnder:         "off",        // G-125: wallpaper under the app: off | mobile | everywhere (from wallpaper_sync.py)
+  assistantName:     "",           // the assistant's name in the product; blank reads "your assistant"
   wallStill:         false,        // the wallpaper's still picture instead of its video or live page
   wallDim:           45,           // percent darkening over the wallpaper, so text reads
   themePreset:       "neon",       // Glass theme preset: neon | muted | pastel | clean
@@ -1377,7 +1378,7 @@ const AE_HOUSE_ORDER = ["title", "date", "tags", "type", "status", "access",
   "owner", "next", "review", "goal", "priority", "triage", "kind", "source", "author", "model",
   "id", "cssclasses", "toolbar", "toolbar-mode", "banner"];
 const AE_PROP_ENUMS = {
-  type: ["capture", "digest", "evergreen", "finance", "health", "journal", "organization", "person", "signal", "study", "task"],
+  type: ["capture", "digest", "event", "evergreen", "finance", "health", "journal", "organization", "person", "signal", "study", "task"],
   status: ["unread", "inbox", "queued", "active", "done", "archived"],
   triage: ["promote", "task", "journal", "distill", "park"],
   access: ["operator", "local", "cloud", "shared"],
@@ -1407,6 +1408,88 @@ async function aeWriteProp(app, file, key, value) {
     fm[key] = typeof value === "function" ? value(fm[key]) : value; aeHouseOrder(fm);
     try { AE_FM_PENDING.set(file.path, { key, fm: JSON.parse(JSON.stringify(fm)), t: Date.now() }); } catch (e) { /* unclonable value: fall back to the cache */ }
   });
+}
+// Where a note of `type` is filed, matching createNoteFromTemplate: Inbox/<Type> (Tasks plural), people and
+// organizations in Notes/. Null for an empty type.
+function aeTypeFolder(type) {
+  const t = String(type || "").trim().toLowerCase();
+  if (!t) return null;
+  if (t === "person") return "Notes/People";
+  if (t === "organization") return "Notes/Organizations";
+  if (t === "event") return "Inbox/Capture";   // events have no folder of their own; they file with captures
+  return `Inbox/${t === "task" ? "Tasks" : t.charAt(0).toUpperCase() + t.slice(1)}`;
+}
+// G-095 Phase 2b (b1u 2026-12-08: "updated properties ought to clean up after the user", like a title rename).
+// The panel's one write path. A type change also, in the same write: points the toolbar's landing button at the
+// new type, and drops the old type's own fields that were left empty (a filled one is kept). If the note sits in
+// the old type's Inbox folder, it offers (never forces) a move to the new type's folder.
+// The last type and title seen per Inbox note, so an edit made outside the panel (Obsidian's own Properties view,
+// the source editor, another device's sync) gets the same follow-up (b1u 2026-12-16). See aeWatchProps.
+const AE_TYPE_SEEN = new Map();
+// `prevType` is passed by the watcher, whose note already holds the new type.
+async function aeCommitProp(app, file, key, value, prevType) {
+  if (key !== "type") return aeWriteProp(app, file, key, value);
+  let was = "", now = "", dropped = [];
+  await app.fileManager.processFrontMatter(file, (fm) => {
+    was = prevType != null ? String(prevType).trim().toLowerCase() : String(fm.type || "").trim().toLowerCase();
+    fm.type = typeof value === "function" ? value(fm.type) : value;
+    now = String(fm.type || "").trim().toLowerCase();
+    AE_TYPE_SEEN.set(file.path, now);
+    if (was !== now) {
+      const keepTyped = new Set([...AE_PROP_HEAD, ...(AE_PROP_BY_TYPE[now] || [])]);
+      const empty = (v) => v == null || v === "" || (Array.isArray(v) && !v.length);
+      for (const k of AE_PROP_BY_TYPE[was] || []) if (k in fm && !keepTyped.has(k) && empty(fm[k])) { delete fm[k]; dropped.push(k); }
+      if (Array.isArray(fm.toolbar)) { const r = aeRetypeToolbarFm(app, fm); if (r !== fm) fm.toolbar = r.toolbar; }
+    }
+    aeHouseOrder(fm);
+    try { AE_FM_PENDING.set(file.path, { key, fm: JSON.parse(JSON.stringify(fm)), t: Date.now() }); } catch (e) { /* unclonable value: fall back to the cache */ }
+  });
+  if (was === now) return;
+  if (dropped.length) aeDebug(`type ${was || "—"} → ${now || "—"}: dropped empty ${dropped.join(", ")}`);
+  const from = aeTypeFolder(was), to = aeTypeFolder(now), here = file.parent?.path ?? "";
+  if (!from || !to || here !== from || here === to || !app.vault.getAbstractFileByPath(to)) return;
+  const dest = `${to}/${file.name}`;
+  if (app.vault.getAbstractFileByPath(dest)) return;
+  const frag = document.createDocumentFragment();
+  frag.appendText(aeT("tb.props.moveAsk", { folder: to }) + " ");
+  const btn = frag.createEl("button", { text: aeT("tb.props.move"), cls: "mod-cta" });
+  const n = new Notice(frag, 12000);
+  btn.addEventListener("click", async (e) => {
+    e.preventDefault(); e.stopPropagation(); n.hide();
+    try { await app.fileManager.renameFile(file, dest); new Notice(aeT("tb.props.moved", { folder: to })); }
+    catch (err) { console.error("[ÆL] move after type change failed:", err); new Notice(aeT("tb.props.moveFailed")); }
+  });
+}
+// A note's filename as createNoteFromTemplate would make it from `title`.
+const aeTitleFileName = (t) => String(t ?? "").replace(/^\d{4}-\d{2}-\d{2}\s+/, "").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().replace(/\.+$/, "");
+// b1u 2026-12-16: a type or title changed in Obsidian's own Properties view did nothing (the panel's aeCommitProp
+// was the only path). For Inbox notes: a new type gets the panel's follow-up (landing button, empty old fields
+// dropped, a move offered); a new title renames the file when the filename still matched the old title, so a
+// placeholder like "Event — Dec 18" follows the name you give it. A filename you chose yourself is left alone.
+function aeWatchProps(plugin) {
+  const app = plugin.app, titles = new Map();
+  const inbox = (f) => f?.extension === "md" && f.path.startsWith("Inbox/");
+  const read = (f) => { const fm = app.metadataCache.getFileCache(f)?.frontmatter || {};
+    return { type: String(fm.type || "").trim().toLowerCase(), title: fm.title == null ? "" : String(fm.title) }; };
+  app.workspace.onLayoutReady(() => {
+    for (const f of app.vault.getMarkdownFiles()) if (inbox(f)) { const r = read(f); AE_TYPE_SEEN.set(f.path, r.type); titles.set(f.path, r.title); }
+  });
+  plugin.registerEvent(app.vault.on("rename", (f, old) => {
+    for (const m of [AE_TYPE_SEEN, titles]) if (m.has(old)) { m.set(f.path, m.get(old)); m.delete(old); }
+  }));
+  plugin.registerEvent(app.metadataCache.on("changed", async (f) => {
+    if (!inbox(f)) return;
+    const r = read(f), prevType = AE_TYPE_SEEN.get(f.path), prevTitle = titles.get(f.path);
+    AE_TYPE_SEEN.set(f.path, r.type); titles.set(f.path, r.title);
+    if (prevType === undefined) return;   // a new note: its template wrote these, nothing to follow up
+    try {
+      if (prevType !== r.type) await aeCommitProp(app, f, "type", r.type || "", prevType);
+      if (prevTitle !== undefined && r.title && prevTitle !== r.title && f.basename === aeTitleFileName(prevTitle)) {
+        const name = aeTitleFileName(r.title), dest = `${f.parent?.path ? f.parent.path + "/" : ""}${name}.md`;
+        if (name && dest !== f.path && !app.vault.getAbstractFileByPath(dest)) await app.fileManager.renameFile(f, dest);
+      }
+    } catch (e) { console.error("[ÆL] property follow-up failed:", e); }
+  }));
 }
 function aeTagList(v) { return (Array.isArray(v) ? v : String(v ?? "").split(",")).map(t => String(t ?? "").trim().replace(/^#/, "")).filter(Boolean); }
 function aeFrontmatter(app, file) {
@@ -1593,11 +1676,30 @@ const AE_TRAY_ICONS = ["home", "calendar", "target", "inbox", "scan", "book-open
 function aeDefaultToolbarFm(app, fm) {
   const ICONS = { capture: "scan", digest: "scan-text", evergreen: "sticky-note", finance: aeCurrencyIcon(), health: "heart-pulse",
     journal: "notebook", person: "user-round", organization: "building-2", map: "map", signal: "chart-bar", study: "book", task: "target" };
-  const t = String(fm?.type ?? "").trim().toLowerCase();
+  const t0 = String(fm?.type ?? "").trim().toLowerCase();
+  const t = t0 === "event" ? "capture" : t0;   // events live with captures (aeTypeFolder)
   const label = t ? (t === "task" ? "Tasks" : t.charAt(0).toUpperCase() + t.slice(1)) : "";
   const landing = label && `System/LandingPages/${label === "Tasks" ? "Task" : label} Landing`;
   const toolbar = landing && ICONS[t] && app.vault.getAbstractFileByPath(landing + ".md") ? [{ label, path: landing, icon: ICONS[t] }] : [];
   return { ...(fm || {}), toolbar };
+}
+
+// G-095 Phase 2a (b1u 2026-12-08): a note's landing button follows its current `type`. Templates write the
+// landing into `toolbar:` once, so a capture retyped to task kept its Capture button. Display only: the note's
+// frontmatter is not rewritten, and a note with no landing button, or a type with no landing, is left as is.
+function aeRetypeToolbarFm(app, fm) {
+  if (!Array.isArray(fm?.toolbar)) return fm;
+  const want = aeDefaultToolbarFm(app, fm).toolbar[0];
+  if (!want) return fm;
+  const isLanding = (p) => /^(System\/LandingPages\/)?[^/]+ Landing(\.md)?$/i.test(String(p || "").trim().replace(/^\[\[|\]\]$/g, "").split("|")[0]);
+  const norm = (p) => String(p || "").trim().replace(/^\[\[|\]\]$/g, "").split("|")[0].replace(/\.md$/i, "").replace(/^System\/LandingPages\//i, "").toLowerCase();
+  let changed = false;
+  const toolbar = fm.toolbar.map(l => {
+    if (!l || typeof l !== "object" || !isLanding(l.path) || norm(l.path) === norm(want.path)) return l;
+    changed = true;
+    return { ...l, label: want.label, path: want.path, icon: want.icon };
+  });
+  return changed ? { ...fm, toolbar } : fm;
 }
 
 // ── The Æther tarot (b1u 2026-12-05) ──
@@ -2487,7 +2589,7 @@ function aeCheckinRender(el, app, plugin, sourcePath) {
 // beside the daily notes), private (access: local) by default. Its header links the day's notes, a small map of
 // content for the day.
 const AE_SCRATCH_CSS = `
-.ae-scratch{position:absolute;right:12px;z-index:40;display:flex;font-size:.9em;transition:width .35s cubic-bezier(.2,.9,.3,1)}
+.ae-scratch{position:absolute;right:12px;z-index:40;display:flex;font-size:.9em}
 .ae-scratch-tab{flex:0 0 26px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px;padding-top:12px;cursor:pointer;border-radius:10px 0 0 10px;background:color-mix(in srgb,var(--interactive-accent) 8%,var(--background-secondary));box-shadow:-1px 0 0 color-mix(in srgb,var(--interactive-accent) 45%,transparent),-6px 0 14px -8px color-mix(in srgb,var(--interactive-accent) 50%,transparent)}
 .ae-scratch-tab span{writing-mode:vertical-rl;transform:rotate(180deg);font:700 .66em/1 var(--font-monospace);letter-spacing:.22em;color:var(--interactive-accent);text-shadow:0 0 6px color-mix(in srgb,var(--interactive-accent) 60%,transparent)}
 .ae-scratch-tab b{font:700 .66em/1 var(--font-monospace);color:var(--text-muted)}
@@ -2500,6 +2602,19 @@ const AE_SCRATCH_CSS = `
 .is-mobile .ae-scratch.is-open .ae-scratch-tab::before{opacity:.35}
 .ae-scratch-body{display:none;flex-direction:column;width:330px;min-width:0;background:color-mix(in srgb,var(--interactive-accent) 4%,var(--background-primary));box-shadow:-1px 0 0 color-mix(in srgb,var(--interactive-accent) 35%,transparent);backdrop-filter:blur(8px)}
 .ae-scratch.is-open .ae-scratch-body{display:flex}
+/* Slides in and out instead of popping (b1u 2026-12-22). The whole rail moves, handle and page together: sliding
+   only the page left the handle to jump to its new edge (b1u 2026-12-22). From the right edge it slides the page's
+   width (the rail's width less the handle's). is-closing holds the page on screen while it slides away. */
+/* No width transition on the rail: it is anchored right, so a growing width slid it left while the slide-in moved
+   it right, and the two fought (the desktop jitter, sampled 2026-12-22). */
+.ae-scratch{--ae-tab-w:26px}
+.is-mobile .ae-scratch{--ae-tab-w:10px}
+.ae-scratch.is-open{animation:ae-scratch-in .28s cubic-bezier(.2,.9,.3,1)}
+.ae-scratch.is-closing{animation:ae-scratch-out .22s cubic-bezier(.4,0,1,1) forwards}
+.ae-scratch.is-closing .ae-scratch-body{display:flex}
+@keyframes ae-scratch-in{from{transform:translateX(calc(100% - var(--ae-tab-w)))}to{transform:none}}
+@keyframes ae-scratch-out{from{transform:none}to{transform:translateX(calc(100% - var(--ae-tab-w)))}}
+@media (prefers-reduced-motion:reduce){.ae-scratch{animation:none!important}}
 .ae-scratch-head{display:flex;align-items:center;gap:6px;padding:10px 12px 6px}
 .ae-scratch-title{flex:1;font:700 .72em/1 var(--font-monospace);letter-spacing:.18em;text-transform:uppercase;color:var(--interactive-accent)}
 .ae-scratch-head button{padding:2px 6px!important;height:auto!important;font-size:.75em;background:transparent!important;box-shadow:none!important;color:var(--text-muted)!important;cursor:pointer}
@@ -2523,6 +2638,16 @@ const AE_SCRATCH_CSS = `
 .ae-scratch-add{font-size:1.2em;padding:2px 12px!important;height:auto!important}
 .workspace-leaf.ae-scratch-open.ae-scratch-wide>.workspace-leaf-content .view-content{padding-right:356px}
 .workspace-leaf.ae-scratch-narrow .ae-scratch.is-open .ae-scratch-body{width:calc(100vw - 60px);max-width:420px}
+/* Obsidian 1.16 phones (b1u 2026-12-22/23, screenshots). body.is-mobile too: desktop 1.16 also sets is-floating-nav,
+   and these rules left a navbar-sized gap under the desktop rail. Fixed to the screen, between the floating header
+   and navbar. While it's open the bars are kept away (setOpen + a guard against Obsidian bringing them back), so it
+   runs from the status bar to the bottom, keyboard or not; with the keyboard up the container shrinks above it. */
+body.is-mobile.is-floating-nav .ae-scratch{position:fixed;top:var(--view-top-spacing,105px)!important;bottom:calc(var(--navbar-bottom-offset,31px) + var(--navbar-height,64px) + 8px)!important}
+body.is-mobile.is-floating-nav.is-hidden-nav .ae-scratch,body.is-mobile.is-floating-nav.ae-kb-open .ae-scratch{top:calc(var(--safe-area-inset-top,33px) + 8px)!important;bottom:calc(var(--safe-area-inset-bottom,15px) + 8px)!important}
+body.is-mobile.is-floating-nav.ae-kb-open .ae-scratch{bottom:8px!important}
+/* With the keyboard up there is about half the height: drop the day's links so the entries keep the room. */
+body.ae-kb-open .ae-scratch-moc{display:none}
+body.is-mobile.is-floating-nav .ae-scratch-body{border-radius:14px 0 0 14px;overflow:hidden}
 `;
 // Notes tied to `path` by date rather than by a link: from a daily note, the notes dated that day (its captures, its
 // Scratchpad); from a dated note, its day's daily note. The graph glow ripples to these as it does along links.
@@ -2559,6 +2684,213 @@ function aeScratchParse(text) {
   }
   return out.map((e) => ({ ...e, text: e.lines.join("\n").trim() })).filter((e) => e.text);
 }
+// The mobile omnibar folds into one æ button beside Obsidian 1.16's + button (b1u 2026-12-22, with a screenshot:
+// the floating navbar now owns the bottom of the screen). Only with the floating navbar (body.is-floating-nav);
+// the older layout keeps the pill as it was. Tap æ to unfold the pill above the navbar; tap æ again, or anywhere
+// outside the pill and its sheets, to fold it. Starts folded on each note.
+const AE_OMNI_CSS = `
+.ae-omni-fab{display:none}
+/* Matches Obsidian's + beside it (b1u 2026-12-22/23): the accent fill, size and rounded square, an uppercase Æ; open,
+   it becomes a round × as the + does. Pinned to the screen (it was placed inside the note and could land under the
+   navbar or off-screen). Hidden with the keyboard up, while the scratchpad is open, and with the navbar on scroll.
+   Obsidian shows and hides its navbar with a plain fade (restoreNavigation: animation Fade), so the Æ fades too. */
+body.is-mobile.is-floating-nav .ae-omni-fab{display:flex;position:fixed;z-index:45;right:calc(16px + 56px + 12px);bottom:calc(var(--navbar-bottom-offset,30px) + (var(--navbar-height,64px) - 56px) / 2);width:56px;height:56px;border-radius:18px;align-items:center;justify-content:center;cursor:pointer;
+  background:color-mix(in srgb,var(--interactive-accent) 82%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 4px 14px rgba(0,0,0,.35);
+  transition:opacity .2s ease,border-radius .25s cubic-bezier(.2,.9,.3,1),transform .3s cubic-bezier(.2,.8,.2,1)}
+body.is-mobile.is-floating-nav .ae-omni-fab span{position:absolute;font:600 24px/1 var(--font-interface);color:var(--text-on-accent,#0e0d17);letter-spacing:-.02em;transition:opacity .2s ease,transform .25s cubic-bezier(.2,.9,.3,1)}
+body.is-mobile.is-floating-nav .ae-omni-fab .ae-omni-x{font-weight:400;font-size:30px;opacity:0;transform:rotate(-90deg) scale(.6)}
+body.is-mobile.is-floating-nav .ae-omni-fab:active{transform:scale(.92)}
+body.is-mobile.is-floating-nav .ae-omni-fab.is-on{border-radius:50%}
+body.is-mobile.is-floating-nav .ae-omni-fab.is-on .ae-omni-ae{opacity:0;transform:rotate(90deg) scale(.6)}
+body.is-mobile.is-floating-nav .ae-omni-fab.is-on .ae-omni-x{opacity:1;transform:none}
+/* Hidden with the navbar on scroll: it sinks and fades as Obsidian's buttons do (they move about half their height). */
+body.is-mobile.is-floating-nav.is-hidden-nav .ae-omni-fab{opacity:0;transform:translateY(32px);pointer-events:none;transition:opacity .2s ease,transform .24s cubic-bezier(.4,0,1,1)}
+body.is-mobile.is-floating-nav.ae-kb-open .ae-omni-fab,body.is-mobile.is-floating-nav .workspace-leaf.ae-scratch-open .ae-omni-fab{opacity:0;pointer-events:none}
+body.is-mobile.is-floating-nav .workspace-leaf:not(.mod-active) .ae-omni-fab{display:none}
+/* Unfold like Obsidian's + menu (b1u 2026-12-23): the pill grows out of the Æ corner and its buttons cascade in, the
+   nearest first. It is centred with transform: translateX(-50%), so folding uses the separate translate and scale
+   properties; setting transform here had replaced the centring, and the pill slid in from the side. */
+body.is-mobile.is-floating-nav .toolbar-bar--mobile{transform-origin:calc(100% - 28px) 100%;transition:opacity .18s ease,translate .3s cubic-bezier(.2,.9,.3,1.15),scale .3s cubic-bezier(.2,.9,.3,1.15)}
+body.is-mobile.is-floating-nav .toolbar-bar--mobile > *{transition:opacity .18s ease,translate .26s cubic-bezier(.2,.9,.3,1)}
+body.is-mobile.is-floating-nav .toolbar-bar--mobile.ae-folded > *{opacity:0;translate:0 8px}
+body.is-mobile.is-floating-nav .toolbar-bar--mobile:not(.ae-folded) > :nth-last-child(1){transition-delay:.04s}
+body.is-mobile.is-floating-nav .toolbar-bar--mobile:not(.ae-folded) > :nth-last-child(2){transition-delay:.07s}
+body.is-mobile.is-floating-nav .toolbar-bar--mobile:not(.ae-folded) > :nth-last-child(3){transition-delay:.1s}
+body.is-mobile.is-floating-nav .toolbar-bar--mobile:not(.ae-folded) > :nth-last-child(4){transition-delay:.13s}
+body.is-mobile.is-floating-nav .toolbar-bar--mobile:not(.ae-folded) > :nth-last-child(5){transition-delay:.16s}
+body.is-mobile.is-floating-nav .toolbar-bar--mobile:not(.ae-folded) > :nth-last-child(n+6){transition-delay:.19s}
+/* The pill wears Obsidian's native button look beside it (b1u 2026-12-23, colours sampled from the + menu on the
+   S23: a solid muted-accent fill, about rgb(54,51,42) with the gold accent, and light warm ink), not the glass. */
+body.is-mobile.is-floating-nav .toolbar-bar--mobile{--ae-native-fill:color-mix(in srgb,var(--interactive-accent) 12%,#1f1f23);--ae-native-ink:color-mix(in srgb,var(--interactive-accent) 12%,#dbdacf);
+  background:color-mix(in srgb,var(--ae-native-fill) 80%,transparent)!important;border-color:transparent!important;box-shadow:0 4px 14px rgba(0,0,0,.35)!important;backdrop-filter:blur(14px) saturate(1.2)!important;-webkit-backdrop-filter:blur(14px) saturate(1.2)!important}
+body.is-mobile.is-floating-nav .toolbar-bar--mobile :is(svg,.toolbar-btn,.toolbar-btn-label,.toolbar-breadcrumb,.toolbar-divider){color:var(--ae-native-ink)!important;text-shadow:none!important;filter:none!important}
+body.is-mobile.is-floating-nav .toolbar-bar--mobile .toolbar-divider{opacity:.35}
+body.is-mobile.is-floating-nav .toolbar-bar--mobile.ae-folded{opacity:0;translate:0 16px;scale:.35;pointer-events:none}
+/* The title gets its own pill above the buttons (b1u 2026-12-23: the bar's buttons squeezed titles to "WEDNE…"), like
+   the stacked items of Obsidian's + menu; it cascades in last, being the farthest from the Æ. */
+body.is-mobile.is-floating-nav .toolbar-bar--mobile{overflow:visible!important}
+body.is-mobile.is-floating-nav .toolbar-bar--mobile > :is(.toolbar-breadcrumb,.toolbar-title-input){position:absolute;right:0;bottom:calc(100% + 8px);max-width:calc(100vw - 32px);height:38px;padding:0 16px;display:flex;align-items:center;
+  border-radius:999px;background:color-mix(in srgb,var(--ae-native-fill) 80%,transparent);backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2);box-shadow:0 4px 14px rgba(0,0,0,.35);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;letter-spacing:.04em}
+body.is-mobile.is-floating-nav .toolbar-bar--mobile > :is(.toolbar-breadcrumb,.toolbar-title-input) + .toolbar-divider{display:none}
+/* Renaming (tap the title) edits in the title pill, at full width, instead of squeezing into the buttons row. */
+body.is-mobile.is-floating-nav .toolbar-bar--mobile > .toolbar-title-input{width:calc(100vw - 32px);border:0;outline-offset:-2px;color:var(--ae-native-ink);font:inherit;font-size:15px;letter-spacing:0}
+/* The pill's menus and sheets (the ≡ drawer, the calendar, properties) wear the same muted fill and ink, not the old
+   black glass (b1u 2026-12-23). */
+body.is-mobile.is-floating-nav :is(.toolbar-drawer,.toolbar-cal-sheet,.toolbar-fm-popup,.toolbar-fm-sheet){--ae-native-fill:color-mix(in srgb,var(--interactive-accent) 12%,#1f1f23);--ae-native-ink:color-mix(in srgb,var(--interactive-accent) 12%,#dbdacf);
+  background:color-mix(in srgb,var(--ae-native-fill) 86%,transparent)!important;backdrop-filter:blur(16px) saturate(1.2)!important;-webkit-backdrop-filter:blur(16px) saturate(1.2)!important;border-color:transparent!important;box-shadow:0 6px 20px rgba(0,0,0,.4)!important}
+body.is-mobile.is-floating-nav .toolbar-drawer :is(.toolbar-drawer-item,.toolbar-drawer-item-label,.toolbar-drawer-section,svg){color:var(--ae-native-ink)!important;text-shadow:none!important}
+body.is-mobile.is-floating-nav.is-hidden-nav .toolbar-bar--mobile{opacity:0;translate:0 32px;pointer-events:none}
+`;
+// Obsidian 1.16's phone navbar is drawn natively over the whole app, so no CSS can put the startup animation
+// above it (b1u 2026-12-22: "the bars still appear over the animatic"). Hide it through Obsidian's own navbar
+// object while the animation (.ae-boot) is on screen, and bring it back when the animation is gone.
+function aeHideNavDuringSplash(app) {
+  const nav = app?.mobileNavbar;
+  if (!nav?.hide || !nav?.show || !document.querySelector(".ae-boot")) return;
+  const was = nav.isVisible; try { nav.hide(); } catch { return; }
+  const t0 = Date.now();
+  const iv = window.setInterval(() => {
+    if (document.querySelector(".ae-boot") && Date.now() - t0 < 15000) return;
+    window.clearInterval(iv); if (was) { try { nav.show(); } catch {} }
+  }, 150);
+}
+// Obsidian hides its phone navbar on scroll only for the scrollers it watches. Æther's own scrolling screens
+// (Main, dashboards, landings) scroll other elements, so the navbar stayed up there. Pass every scroll inside
+// the workspace to Obsidian's handler; it keeps a last position per element, so a scroll it already saw is a
+// zero move and does nothing.
+function aeFeedNavbarScroll(plugin) {
+  const nav = plugin.app?.mobileNavbar;
+  if (!plugin.app?.isMobile || typeof nav?.onScroll !== "function") return;
+  plugin.registerDomEvent(document, "scroll", (e) => {
+    const t = e.target;
+    if (t instanceof HTMLElement && t.closest(".workspace-leaf-content")) { try { nav.onScroll(t); } catch {} }
+  }, { capture: true, passive: true });
+}
+// Stopgap for the Iconic plugin (1.1.11) on Obsidian 1.16 phones: the Files view now lives in the sidebar's own web
+// view (body.has-sidebar-web-view), and Iconic draws no icons there (checked on the S23 2026-12-22: 39 icons set,
+// none shown). Until Iconic supports it, draw each item's own icon and color from Iconic's settings. Rules and
+// defaults aren't reproduced. It stands down by itself once Iconic's own icons appear. Upstream report: see the task
+// "Iconic: icons missing in 1.16's sidebar web view".
+function aeIconicShim(plugin) {
+  const app = plugin.app, ob = require("obsidian");
+  // Not gated on body.has-sidebar-web-view: at a cold start that class arrives after plugins load (the shim stood
+  // down after a restart, b1u 2026-12-22). Not phone-only either: Iconic 1.1.11 draws no Files icons on 1.16
+  // desktop too (b1u's screenshot, same night). draw() stands down wherever Iconic's own icons are present.
+  let mo = null, moRoot = null, timer = 0;
+  const colorOf = (c) => !c ? "" : /^(#|rgb|hsl|var\()/.test(c) ? c : `var(--color-${c})`;
+  const draw = () => {
+    const iconic = app.plugins.plugins.iconic, icons = iconic?.settings?.fileIcons;
+    const root = app.workspace.getLeavesOfType("file-explorer")[0]?.view?.containerEl;
+    if (!icons || !root) return;
+    if (root.querySelector(".iconic-icon")) { root.querySelectorAll(".ae-iconic-shim").forEach((n) => n.remove()); mo?.disconnect(); return; }
+    if (moRoot !== root) {                                                          // the sidebar's view was rebuilt
+      mo?.disconnect(); moRoot = root;
+      mo = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(draw, 120); });
+      mo.observe(root, { childList: true, subtree: true });
+    }
+    const doc = root.ownerDocument;
+    for (const self of root.querySelectorAll(".nav-file-title[data-path], .nav-folder-title[data-path]")) {
+      const spec = icons[self.dataset.path], have = self.querySelector(":scope > .ae-iconic-shim");
+      const key = spec ? `${spec.icon}|${spec.color || ""}` : "";
+      if (have?.dataset.key === key) continue;
+      have?.remove(); if (!spec?.icon) continue;
+      const box = doc.createElement("div"); box.className = "tree-item-icon ae-iconic-shim"; box.dataset.key = key;
+      box.style.cssText = `display:flex;align-items:center;margin-inline-end:6px;color:${colorOf(spec.color) || "var(--icon-color)"}`;
+      const svg = ob.getIcon(spec.icon);
+      if (svg) { svg.setAttribute("width", "16"); svg.setAttribute("height", "16"); box.appendChild(doc.importNode(svg, true)); }
+      else box.textContent = spec.icon;                                               // an emoji icon
+      self.insertBefore(box, self.querySelector(".tree-item-inner"));
+    }
+  };
+  const kick = () => { clearTimeout(timer); timer = setTimeout(draw, 300); };
+  plugin.registerEvent(app.workspace.on("layout-change", kick));
+  plugin.registerEvent(app.vault.on("rename", kick));
+  plugin.registerEvent(app.vault.on("create", kick));
+  // The sidebar's web view and Iconic's settings both settle a while after layout-ready on a cold start: retry.
+  app.workspace.onLayoutReady(() => { kick(); for (const ms of [1500, 4000, 8000, 15000]) setTimeout(draw, ms); });
+  plugin.register(() => { mo?.disconnect(); clearTimeout(timer); moRoot?.querySelectorAll(".ae-iconic-shim").forEach((n) => n.remove()); });
+}
+// Obsidian 1.16's Quick Capture (Android widget, Quick Settings tile, voice) writes a bare note at the vault root
+// named "YYYYMMDDHHmm <first words>.md" holding only the text (seen 2026-12-22). Æther files it the way its own
+// capture bar would: "> …" to today's Log, "+/-amount …" as money, a dated line as an event, anything else as a
+// capture in Inbox/Capture, each marked source: quick capture. The original moves to System/Trash. Phone only:
+// that's where the widget writes, and the PC would otherwise file the same note again when it syncs in.
+const AE_QC_NAME = /^\d{12} .+\.md$/;
+async function aeFileQuickCapture(app, file) {
+  if (!file || file.parent?.path !== "/" && file.parent?.path !== "" || !AE_QC_NAME.test(file.name)) return;
+  if (file.__aeQc) return; file.__aeQc = true;
+  const raw = await app.vault.read(file);
+  if (/^---\r?\n/.test(raw)) return;                                           // has properties: someone's own note
+  const text = raw.trim();
+  let out = null;
+  if (!text) out = null;
+  else if (/^>\s*\S/.test(text)) {
+    const f = await aeEnsureDay(app);
+    const now = new Date(), hm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    await aeAppendUnder(app, f, "Log", `- ${hm} ${text.replace(/^>\s*/, "")}`);
+    out = f.path;
+  } else if (/^[+\-−]\s*(?:[^\s\d]{1,3}\s*)?\d/.test(text) && typeof aeFinQuickAdd === "function") {
+    const r = await aeFinQuickAdd(app, text.replace(/^−/, "-"));
+    out = r?.path || null;
+  }
+  if (!out && text) {
+    const tags = [];
+    const body = text.replace(/(^|\s)#([\p{L}_][\p{L}\p{N}_\/-]*)/gu, (m, lead, t) => { if (!tags.includes(t)) tags.push(t); return lead; })
+      .replace(/[ \t]{2,}/g, " ").replace(/[ \t]+$/gm, "").trim();
+    const first = body.split(/\r?\n/)[0].replace(/[#^\[\]|]/g, " ").replace(/\s+/g, " ").trim();
+    let ev = null; try { ev = aeEventParse(body); } catch (e) { /* plain capture */ }
+    const clip = (s) => (s.length > 60 ? s.slice(0, 57).trim() + "…" : s);
+    const path = await createNoteFromTemplate(app, ev ? "event" : "capture", ev ? clip(ev.title) : (clip(first) || `Capture ${calIso(new Date())}`));
+    const f = path && app.vault.getAbstractFileByPath(path);
+    if (f) {
+      await app.vault.process(f, (d) => d.replace(/\s*$/, "\n") + body + "\n" + (ev && ev.extra.length ? `\nOther times: ${ev.extra.join(", ")}\n` : ""));
+      await app.fileManager.processFrontMatter(f, (fm) => {
+        if (ev) { fm.calendar = ev.date; if (ev.start) fm.start = ev.start; if (ev.duration) fm.duration = ev.duration; }
+        if (tags.length) fm.tags = [...new Set([...(Array.isArray(fm.tags) ? fm.tags : fm.tags ? [fm.tags] : []).map(String), ...tags])];
+        fm.source = "quick capture";
+      });
+      out = f.path;
+    }
+  }
+  // Keep the original, out of the way (archive, never delete).
+  const trash = "System/Trash";
+  if (!app.vault.getAbstractFileByPath(trash)) await app.vault.createFolder(trash).catch(() => {});
+  let dest = `${trash}/${file.name}`, n = 1;
+  while (app.vault.getAbstractFileByPath(dest)) dest = `${trash}/${file.basename} (${n++}).md`;
+  await app.fileManager.renameFile(file, dest);
+  if (out) new Notice(`Quick capture filed: ${out.split("/").pop().replace(/\.md$/, "")}`);
+}
+function aeQuickCaptureHandoff(plugin) {
+  const app = plugin.app;
+  if (!app.isMobile) return;
+  const go = (f) => setTimeout(() => aeFileQuickCapture(app, f).catch((e) => console.error("[ÆL] quick capture:", e)), 400);
+  app.workspace.onLayoutReady(() => {
+    for (const f of app.vault.getRoot().children) if (f.extension === "md" && AE_QC_NAME.test(f.name)) go(f);   // made while closed
+    plugin.registerEvent(app.vault.on("create", (f) => { if (f.extension === "md" && AE_QC_NAME.test(f.name) && (f.parent?.isRoot?.() ?? true)) go(f); }));
+  });
+}
+function aeMountOmniFold(leafContent, bar) {
+  leafContent.querySelector(":scope > .ae-omni-fab")?.remove();
+  const css = document.getElementById("ae-omni-css") || document.head.createEl("style", { attr: { id: "ae-omni-css" } });
+  if (css.textContent !== AE_OMNI_CSS) css.textContent = AE_OMNI_CSS;
+  const fab = leafContent.createDiv({ cls: "ae-omni-fab", attr: { role: "button", tabindex: "0", "aria-label": "Æther toolbar" } });
+  fab.createSpan({ cls: "ae-omni-ae", text: "Æ" }); fab.createSpan({ cls: "ae-omni-x", text: "×" });
+  // Opening also clears the pill's own hide-on-scroll and re-runs its placement: after a scroll or a keyboard it
+  // could unfold hidden, or at a stale height under the navbar (seen on the S23, 2026-12-23).
+  const set = (open) => {
+    bar.toggleClass("ae-folded", !open); fab.toggleClass("is-on", open); fab.setAttr("aria-expanded", String(open));
+    if (open) { bar.removeClass("toolbar-bar--hidden"); window.dispatchEvent(new Event("resize")); }
+  };
+  set(false);
+  fab.addEventListener("click", (e) => { e.stopPropagation(); set(bar.hasClass("ae-folded")); });
+  const KEEP = ".toolbar-bar--mobile,.ae-omni-fab,.toolbar-drawer,.toolbar-drawer-backdrop,.toolbar-cal-sheet,.toolbar-fm-popup,.menu,.modal-container";
+  const outside = (e) => {
+    if (!bar.isConnected) { document.removeEventListener("pointerdown", outside, true); fab.remove(); return; }
+    if (!bar.hasClass("ae-folded") && !e.target.closest?.(KEEP)) set(false);
+  };
+  document.addEventListener("pointerdown", outside, true);
+}
 const aeGapText = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? " " + (m % 60) + "m" : ""}` : `${m}m`);
 function aeScratchMount(plugin, leaf) {
   const app = plugin.app, view = leaf.view, f = view?.file, host = leaf.containerEl;
@@ -2586,10 +2918,31 @@ function aeScratchMount(plugin, leaf) {
   foot.createSpan({ text: "Enter adds it · Shift+Enter for a new line " });
   const addBtn = foot.createEl("button", { cls: "mod-cta ae-scratch-add", text: "Add" });
   const KEY = "ae-scratch-open";
+  let closeT = 0;
+  const navPhone = () => document.body.classList.contains("is-mobile") && document.body.classList.contains("is-floating-nav");
+  const navGuard = new MutationObserver(() => {
+    if (!rail.isConnected) { navGuard.disconnect(); return; }
+    if (rail.hasClass("is-open") && !document.body.classList.contains("is-hidden-nav") && app.workspace.getMostRecentLeaf?.() === leaf) {
+      try { app.mobileNavbar?.hideNavigation?.(); } catch {}
+    }
+  });
   const setOpen = (on) => {
+    const was = rail.hasClass("is-open");
+    window.clearTimeout(closeT); rail.removeClass("is-closing");
+    if (!on && was) { rail.addClass("is-closing"); closeT = window.setTimeout(() => rail.removeClass("is-closing"), 230); }
     rail.toggleClass("is-open", on); host.toggleClass("ae-scratch-open", on);
     try { localStorage.setItem(KEY, on ? "1" : ""); } catch {}
-    if (on) { draw(); setTimeout(() => ta.focus(), 50); }
+    // Phones with 1.16's floating navbar: it steps aside while the scratchpad is open (b1u 2026-12-22), and stays
+    // aside: Obsidian brings it back on keyboard changes and upward scrolls, which shortened the rail (b1u 2026-12-23).
+    if (on !== was && navPhone()) {
+      try { on ? app.mobileNavbar?.hideNavigation?.() : app.mobileNavbar?.restoreNavigation?.(); } catch {}
+      if (on) navGuard.observe(document.body, { attributes: true, attributeFilter: ["class"] }); else navGuard.disconnect();
+    }
+    if (on) list.scrollTop = list.scrollHeight;                       // open at the newest entry
+    // No auto-focus on phones: it raised the keyboard over the rail on every open (seen in b1u's recording).
+    // Redrawing renders every entry at once and held the main thread mid-slide (the desktop "jitter": the slide
+    // froze, then jumped, sampled 2026-12-22). When the list already shows entries, redraw after the slide.
+    if (on) { list.childElementCount ? setTimeout(draw, 320) : draw(); if (!require("obsidian").Platform.isMobile) setTimeout(() => ta.focus(), 330); }
   };
   tab.onclick = () => setOpen(!rail.hasClass("is-open"));
   tab.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tab.click(); } };
@@ -2630,12 +2983,26 @@ function aeScratchMount(plugin, leaf) {
     const now = new Date(), hm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
     const sf = await ensure();
     await app.vault.process(sf, (t) => t.replace(/\s*$/, "\n\n") + `#### ${hm}\n${v}\n`);
-    ta.value = ""; draw();
+    ta.value = ""; saveDraft(); draw();
   }
+  // The unsent text survives an app restart (b1u 2026-12-22 lost a draft when Obsidian restarted). Kept on this
+  // device only, per scratchpad, and cleared once it's added.
+  const DRAFT = `ae-scratch-draft:${spath}`;
+  const saveDraft = () => { try { ta.value ? localStorage.setItem(DRAFT, ta.value) : localStorage.removeItem(DRAFT); } catch {} };
+  try { const d = localStorage.getItem(DRAFT); if (d) ta.value = d; } catch {}
+  ta.addEventListener("input", saveDraft);
   // Enter adds (as a chat box does); Obsidian keeps Ctrl+Enter for itself. Not mid-composition (IME).
   ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); add().catch((x) => console.error("[ÆL] scratchpad add:", x)); } });
   addBtn.onclick = () => add().catch((x) => console.error("[ÆL] scratchpad add:", x));
-  openNote.onclick = async () => app.workspace.getLeaf("split").openFile(await ensure());
+  // Phones open it in place, so Back returns to the daily note (a split had no Back, b1u 2026-12-23); desktop keeps
+  // the split beside it. Either way it opens at the newest entry, at the bottom.
+  openNote.onclick = async () => {
+    const sf = await ensure(), phone = require("obsidian").Platform.isMobile;
+    if (phone) setOpen(false);
+    const l = app.workspace.getLeaf(phone ? false : "split");
+    await l.openFile(sf);
+    aeScrollNoteToEnd(l);
+  };
   // Sits below the toolbar and the fortune strip; wide panes make room for it, narrow ones let it float over.
   const place = () => {
     let top = 0;
@@ -2650,40 +3017,68 @@ function aeScratchMount(plugin, leaf) {
   const ro = new ResizeObserver(place); ro.observe(host);
   const ref = app.vault.on("modify", (m) => { if (m.path === spath) draw(); });
   const ref2 = app.vault.on("create", (m) => { if (m.path === spath) draw(); });
-  // Phones: a swipe in from the right edge opens the scratchpad first; once it's open, the same swipe reaches
-  // Obsidian's right sidebar as it always did. A swipe back out to the right folds the scratchpad away.
-  let swipe = null;
+  // Phones: on a daily note the rail owns sideways swipes, so they run in order (b1u 2026-12-22, from a screen
+  // recording): closed, left opens the scratchpad and right opens the left sidebar; open, right folds the
+  // scratchpad and left opens the right sidebar. Any start point counts: an edge strip lost to Android's Back
+  // gesture, and a right-quarter zone still let most swipes fall through to Obsidian's right sidebar.
+  // How: Obsidian's sidebar recognizer (a bubble-phase touchstart on the app container) skips any touch whose
+  // target chain carries data-ignore-swipe. This capture listener on window runs first and puts that flag on
+  // the leaf for the touch, then opens the sidebars itself. Touches on things that take their own sideways
+  // gestures (a flagged element, a horizontal scroller, the compose box) are left alone.
+  const ownsSideways = (el) => {
+    for (let n = el; n && n !== host; n = n.parentElement) {
+      if (n.dataset?.ignoreSwipe || n.matches?.("textarea, input")) return true;
+      if (n.scrollWidth > n.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true;
+    }
+    return false;
+  };
+  let swipe = null, flagged = false;
+  const unflag = () => { if (flagged) { delete host.dataset.ignoreSwipe; flagged = false; } };
   const onStart = (e) => {
+    unflag();
     const t = e.touches?.[0];
-    if (!t || !rail.isConnected || !host.contains(e.target) && e.target !== document.body) { swipe = null; return; }
+    if (!t || e.touches.length > 1 || !rail.isConnected || !host.contains(e.target)) { swipe = null; return; }
     const r = host.getBoundingClientRect(), open = rail.hasClass("is-open");
     if (!r.width || app.workspace.getMostRecentLeaf?.() !== leaf) { swipe = null; return; }   // only the tab you're looking at
-    swipe = !open && t.clientX > r.right - 28 ? { x: t.clientX, y: t.clientY, mode: "open" }
-          : open && t.clientX > r.right - rail.offsetWidth ? { x: t.clientX, y: t.clientY, mode: "close" } : null;
-    if (swipe?.mode === "open") e.stopPropagation();   // keep Obsidian's sidebar gesture from starting this once
+    if (ownsSideways(e.target)) { swipe = null; return; }
+    swipe = { x: t.clientX, y: t.clientY, open };
+    if (!host.dataset.ignoreSwipe) { host.dataset.ignoreSwipe = "true"; flagged = true; }
   };
   const onMove = (e) => {
     if (!swipe) return;
-    const t = e.touches?.[0], dx = t.clientX - swipe.x, dy = Math.abs(t.clientY - swipe.y);
-    if (dy > 40) { swipe = null; return; }
-    if (swipe.mode === "open") { e.stopPropagation(); if (dx < -36) { swipe = null; setOpen(true); } }
-    else if (dx > 50) { swipe = null; setOpen(false); }
+    const t = e.touches?.[0]; if (!t) return;
+    const dx = t.clientX - swipe.x, dy = Math.abs(t.clientY - swipe.y);
+    if (dy > 30 && dy > Math.abs(dx)) { swipe = null; unflag(); return; }   // a scroll, not a swipe
+    if (Math.abs(dx) < 40 || Math.abs(dx) < dy * 1.5) return;               // not clearly sideways yet
+    const ws = app.workspace, was = swipe.open; swipe = null; unflag();
+    try {
+      if (dx < 0) was ? ws.rightSplit?.expand() : setOpen(true);
+      else was ? setOpen(false) : ws.leftSplit?.expand();
+    } catch (x) { console.error("[ÆL] scratchpad swipe:", x); }
   };
-  const onEnd = () => { swipe = null; };
+  const onEnd = () => { swipe = null; unflag(); };
   const mobile = require("obsidian").Platform.isMobile;
-  if (mobile) {
-    window.addEventListener("touchstart", onStart, { capture: true, passive: true });
-    window.addEventListener("touchmove", onMove, { capture: true, passive: true });
-    window.addEventListener("touchend", onEnd, { capture: true, passive: true });
-  }
+  const TOUCH = [["touchstart", onStart], ["touchmove", onMove], ["touchend", onEnd], ["touchcancel", onEnd]];
+  if (mobile) for (const [ev, fn] of TOUCH) window.addEventListener(ev, fn, { capture: true, passive: true });
   rail.__aeStop = () => {
-    ro.disconnect(); app.vault.offref(ref); app.vault.offref(ref2); comp2.unload();
-    if (mobile) for (const [ev, fn] of [["touchstart", onStart], ["touchmove", onMove], ["touchend", onEnd]]) window.removeEventListener(ev, fn, { capture: true });
+    ro.disconnect(); app.vault.offref(ref); app.vault.offref(ref2); comp2.unload(); unflag();
+    if (mobile) for (const [ev, fn] of TOUCH) window.removeEventListener(ev, fn, { capture: true });
   };
   place(); setTimeout(place, 600);
   const pt = window.setInterval(() => { if (!rail.isConnected) window.clearInterval(pt); else place(); }, 1000);   // the fortune strip docks after the rail
   let open = false; try { open = localStorage.getItem(KEY) === "1"; } catch {}
   setOpen(open); draw();
+}
+// Scroll a note's view to its last line, in either mode (the scratchpad as a note opens at its newest entry).
+function aeScrollNoteToEnd(leaf) {
+  const go = () => {
+    const v = leaf?.view; if (!v) return;
+    try {
+      if (v.getMode?.() === "preview") { v.previewMode?.applyScroll?.(Number.MAX_SAFE_INTEGER); const el = v.previewMode?.containerEl?.querySelector(".markdown-preview-view"); if (el) el.scrollTop = el.scrollHeight; }
+      else if (v.editor) { const n = v.editor.lastLine(); v.editor.scrollIntoView({ from: { line: n, ch: 0 }, to: { line: n, ch: 0 } }, false); const sc = v.containerEl.querySelector(".cm-scroller"); if (sc) sc.scrollTop = sc.scrollHeight; }
+    } catch (e) { console.warn("[ÆL] scroll to end:", e); }
+  };
+  setTimeout(go, 60); setTimeout(go, 400);                          // again once embeds and images have sized
 }
 function aeScratchSweep(plugin) {
   for (const leaf of plugin.app.workspace.getLeavesOfType("markdown")) {
@@ -2702,8 +3097,10 @@ function aeDoneRender(el, app, day, sourcePath) {
     const isDone = /done|complete/i.test(String(fm.status || ""));
     if (when === day || (isDone && !when && calIso(new Date(f.stat.mtime)) === day)) done.push(f);
   }
-  const self = app.vault.getAbstractFileByPath(sourcePath);
-  const ticks = (app.metadataCache.getFileCache(self)?.listItems || []).filter((li) => li.task === "x" || li.task === "X").length;
+  // A block rendered with no note behind it (1.16 renders some previews with an empty source path) has no ticks
+  // to count; getFileCache(null) threw there.
+  const self = sourcePath ? app.vault.getAbstractFileByPath(sourcePath) : null;
+  const ticks = ((self && app.metadataCache.getFileCache(self)?.listItems) || []).filter((li) => li.task === "x" || li.task === "X").length;
   const parts = [];
   if (done.length) parts.push(`${done.length} task${done.length > 1 ? "s" : ""} finished`);
   if (ticks) parts.push(`${ticks} ticked here`);
@@ -3726,7 +4123,7 @@ const AE_MERITS = [
   { id: "distiller", name: "Distiller", how: "Promote a note to Evergreen in a capture sort (triage: promote).", check: (c) => c.promoted[0] || null },
   { id: "triage-clean", name: "Triage clean", how: "Every open task has a next step and a review date still ahead.",
     check: (c) => (c.openTasks > 0 && c.untriaged === 0) ? c.today : null },
-  { id: "pair-work", name: "Pair work", how: "You and b1u2th or Claude both move the same goal in the same week.", check: (c) => c.pairDate },
+  { id: "pair-work", name: "Pair work", get how() { return `You and ${aeAgent("agent")} both move the same goal in the same week.`; }, check: (c) => c.pairDate },
   { id: "archivist", name: "Archivist", how: "Bring an old vault in with the importer (an applied import in System/Imports).",
     check: (c) => c.imports[0] || null, n: (c) => c.imports.length },
   { id: "night-shift", name: "Night shift", how: "Merge an overnight run's work after reviewing it.", check: (c) => c.merged[0] || null },
@@ -3880,7 +4277,7 @@ async function aeMeritsRender(el, plugin) {
     body.empty();
     const { label, s } = aeSeries(c, unit);
     const anyEst = s.est.some((v) => v > 0);
-    for (const [k, name] of [["notes", "notes written"], ["goals", "goal ledger moves"], ["agent", "b1u2th activity"], ["minutes", anyEst ? "time with Æther (lighter: estimated)" : "minutes in the vault"]]) {
+    for (const [k, name] of [["notes", "notes written"], ["goals", "goal ledger moves"], ["agent", `${aeAgent("agent")} activity`], ["minutes", anyEst ? "time with Æther (lighter: estimated)" : "minutes in the vault"]]) {
       const arr = s[k], max = Math.max(1, ...arr), total = arr.reduce((a, b) => a + b, 0);
       const r = body.createDiv({ cls: "ae-merits-row" });
       const h = r.createDiv({ cls: "ae-merits-rowhead" });
@@ -4261,7 +4658,7 @@ async function aeFxRates(base = aeCurrency()) {
 // from {n}. {name} placeholders are filled from the vars. A value may be a list (rotating hints).
 const AE_STRINGS_EN = {
   "type.capture": "capture", "type.digest": "digest", "type.journal": "journal", "type.signal": "signal", "type.study": "study",
-  "type.health": "health", "type.finance": "finance", "type.evergreen": "evergreen", "type.task": "task", "type.person": "person", "type.intake": "intake",
+  "type.health": "health", "type.finance": "finance", "type.evergreen": "evergreen", "type.task": "task", "type.event": "event", "type.person": "person", "type.intake": "intake",
   "main.capture.placeholder": "Capture a thought…",
   "main.capture.still": "Capture a thought…  (+850 paycheck, -45 lunch #food for money)",
   "main.capture.aria": "Capture a thought, or +/- an amount for money",
@@ -4339,7 +4736,7 @@ const AE_STRINGS_EN = {
   "tut.end.remove.one": "Remove the {n} tutorial note",
   "tut.end.remove.other": "Remove the {n} tutorial notes",
   "main.capture.failed": "Could not capture: {error}",
-  "main.agent.online": "b1u2th online · updated {ago}", "main.agent.quiet": "b1u2th quiet · last seen {ago}",
+  "main.agent.online": "{Agent} online · updated {ago}", "main.agent.quiet": "{Agent} quiet · last seen {ago}",
   "main.bills.overdue.one": "{n} bill overdue · {title}", "main.bills.overdue.other": "{n} bills overdue · {title}",
   "main.bills.due": "{title} due {date} · {amount}",
   "main.stillOpen": "Still open: ",
@@ -4350,7 +4747,7 @@ const AE_STRINGS_EN = {
   "main.tile.calendar": "Calendar", "main.tile.calendar.sub.one": "event today", "main.tile.calendar.sub.other": "events today",
   "main.tile.tasks": "Tasks", "main.tile.tasks.sub": "open queue",
   "main.tile.goals": "Goals", "main.tile.goals.waiting": "waiting on you", "main.tile.goals.active": "{n} active",
-  "main.tile.command": "Command", "main.tile.command.sub": "b1u2th status board",
+  "main.tile.command": "Command", "main.tile.command.sub": "{Agent} status board",
   "main.tile.money": "Money", "main.tile.money.sub": "net this month · {amount} out", "main.tile.money.none": "none logged yet",
   "main.tile.overview": "Overview", "main.tile.overview.sub": "vault telescope",
   "main.needs": "Needs you", "main.needs.count.one": "{n} item", "main.needs.count.other": "{n} items", "main.needs.empty": "Nothing is waiting on you.",
@@ -4363,7 +4760,7 @@ const AE_STRINGS_EN = {
   "main.keys": "/ capture · t today · c calendar · k tasks · f finance · g goals · o overview",
   "main.chips.aria": "Inbox by type",
   "newtab.title": "New note", "newtab.sub": "Pick a type, or start typing. Æther files it to the Inbox.",
-  "newtab.capture": "New capture", "newtab.goto": "Go to file", "newtab.today": "Today's note", "newtab.close": "Close",
+  "newtab.capture": "New capture", "newtab.goto": "Go to file", "newtab.today": "Today's note", "newtab.home": "Home", "newtab.close": "Close",
   "newtab.types": "Note types", "newtab.drop": "Drop a vault folder here to import it, or a ticked import plan to apply it",
   "newtab.failed": "Could not create the note: {error}",
   "fin.quick.placeholder": "+850 paycheck · -45 groceries #food · rent 1200 due 12/01", "fin.quick.add": "Add", "fin.quick.in": "+ In", "fin.quick.out": "− Out",
@@ -4420,8 +4817,10 @@ const AE_STRINGS_EN = {
   "tb.props.removeTag": "Remove tag {tag}", "tb.props.allTags": "Show all tags", "tb.props.addTag": "Add tag", "tb.props.addTagPh": "+ tag",
   "tb.props.newName": "New property name", "tb.props.newNamePh": "new property", "tb.props.newValue": "New property value", "tb.props.newValuePh": "value",
   "tb.props.add": "Add", "tb.props.addAria": "Add property",
+  "tb.props.suggested": "Suggested for {type}", "tb.props.suggestAdd": "Add {key}",
+  "tb.props.moveAsk": "Move it to {folder}?", "tb.props.move": "Move", "tb.props.moved": "Moved to {folder}", "tb.props.moveFailed": "Couldn't move the note",
   "tb.access.local": "local", "tb.access.cloud": "cloud", "tb.access.shared": "shared", "tb.access.operator": "operator",
-  "tb.access.local.text": "Private to this machine: only local models can read it", "tb.access.cloud.text": "Shared with b1u2th: cloud models can read it",
+  "tb.access.local.text": "Private to this machine: only local models can read it", "tb.access.cloud.text": "Shared with {agent}: cloud models can read it",
   "tb.access.shared.text": "Shared, and agents may also write to it", "tb.access.operator.text": "Operator only: hidden from every agent and from the index",
   "tb.access.label": "{level}: {text}. Click: {next}.", "tb.access.labelInherited": "{level}: {text} (folder default). Click: {next}.", "tb.access.notice": "Access: {level}. {text}.",
   "tb.order.up": "Move up", "tb.order.down": "Move down", "tb.order.top": "Move to top", "tb.order.reset": "Reset this folder's order",
@@ -4467,6 +4866,14 @@ async function aeWordsAvailable(plugin) {
   catch (e) { return []; }
 }
 const aeStr = (k) => (AE_I18N.words && AE_I18N.words[k] != null ? AE_I18N.words[k] : AE_STRINGS_EN[k]);
+// The assistant's name in the product (0.1.5): blank in a fresh vault reads "your assistant" / "Assistant"; b1u's vault
+// sets "b1u2th". Strings take {agent}, {Agent}, {agents} (possessive), {Agents} and {TheAgent}.
+function aeAgent(form = "agent") {
+  const n = String(AETHER_RT.settings?.assistantName ?? "").trim();
+  if (n) return /^agents$/i.test(form) ? `${n}'s` : n;
+  return { agent: "your assistant", Agent: "Assistant", agents: "your assistant's", Agents: "Your assistant's", TheAgent: "The assistant" }[form] ?? "your assistant";
+}
+const AE_AGENT_FORMS = new Set(["agent", "Agent", "agents", "Agents", "TheAgent"]);
 function aeT(key, vars = {}) {
   let k = key;
   if (typeof vars.n === "number") {
@@ -4477,7 +4884,7 @@ function aeT(key, vars = {}) {
   }
   const s = aeStr(k);
   if (s == null) return key;
-  return String(Array.isArray(s) ? s[0] : s).replace(/\{(\w+)\}/g, (m, v) => (vars[v] != null ? String(vars[v]) : m));
+  return String(Array.isArray(s) ? s[0] : s).replace(/\{(\w+)\}/g, (m, v) => (vars[v] != null ? String(vars[v]) : AE_AGENT_FORMS.has(v) ? aeAgent(v) : m));
 }
 const aeTList = (key, vars = {}) => { const s = aeStr(key); const a = Array.isArray(s) ? s : s != null ? [String(s)] : []; return a.map((x) => String(x).replace(/\{(\w+)\}/g, (m, v) => (vars[v] != null ? String(vars[v]) : m))); };
 // "5 min ago", "today", "3d ago": unit is minute | hour | day | month. English (or a translation that has the time.*
@@ -4711,6 +5118,94 @@ function aeFinParse(raw, forceDir) {
   const title = words ? words.charAt(0).toUpperCase() + words.slice(1) : (kind === "income" ? "Income" : "Spending");
   return { kind, amount, currency, title, category: cats[0] || null, due, recurring };
 }
+// ── Capture bar: events (G-151) ──
+// "Free Haircut 12/12", "Kyle @ NSC Tue 3:00 PM", "Thursday 12/24 @ 1, 2:30, 4:00", "Christmas Day 12—3 Community Center".
+// A date (numeric, month name, weekday, today/tomorrow, a few fixed holidays) makes an event. A weekday, today or tomorrow
+// needs a time as well, so "call mom tomorrow" stays a plain capture. Several times keep the first as start, the rest in `extra`.
+// Returns { title, date, start, duration, extra } or null (not an event: the caller files a plain capture).
+const AE_EV_MON = "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
+const AE_EV_WD = "sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?";
+function aeEventParse(raw, now = new Date()) {
+  let s = " " + String(raw || "").replace(/\s+/g, " ").trim() + " ";
+  if (s.trim().length < 3) return null;
+  const p2 = (n) => String(n).padStart(2, "0");
+  const iso = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const mk = (y, mo, d) => { const dt = new Date(y, mo - 1, d); return dt.getMonth() === mo - 1 && dt.getDate() === d ? dt : null; };
+  // Without a year: this year, or next once the date is more than 30 days past.
+  const yearless = (mo, d) => { let dt = mk(today.getFullYear(), mo, d); if (dt && today - dt > 30 * 864e5) dt = mk(today.getFullYear() + 1, mo, d); return dt; };
+  const monNum = (w) => ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(w.slice(0, 3).toLowerCase()) + 1;
+  const cut = (m) => { s = s.slice(0, m.index) + " " + s.slice(m.index + m[0].length); };
+  let date = null, needTime = false, m;
+  if ((m = s.match(/(?<![\d\/.-])(\d{4})-(\d{2})-(\d{2})(?!\d)/))) { const dt = mk(+m[1], +m[2], +m[3]); if (dt) { date = dt; cut(m); } }
+  if (!date && (m = s.match(/(?<![\d\/.:-])(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?![\d\/:]|\s*(?:of|cup|cups|inch|in)\b)/i))) {
+    const dmy = typeof aeDateOrder === "function" && aeDateOrder() === "dmy";
+    const mo = +(dmy ? m[2] : m[1]), d = +(dmy ? m[1] : m[2]);
+    const dt = m[3] ? mk(+m[3] < 100 ? 2000 + +m[3] : +m[3], mo, d) : yearless(mo, d);
+    if (dt) { date = dt; cut(m); }
+  }
+  if (!date && (m = s.match(new RegExp(`\\b(${AE_EV_MON})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s+(\\d{4}))?`, "i")))) {
+    const mo = monNum(m[1]), d = +m[2], dt = m[3] ? mk(+m[3], mo, d) : yearless(mo, d);
+    if (dt) { date = dt; cut(m); }
+  }
+  if (!date && (m = s.match(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${AE_EV_MON})\\b\\.?(?:,?\\s+(\\d{4}))?`, "i")))) {
+    const mo = monNum(m[2]), d = +m[1], dt = m[3] ? mk(+m[3], mo, d) : yearless(mo, d);
+    if (dt) { date = dt; cut(m); }
+  }
+  // Fixed holidays name the date; the name stays in the title.
+  if (!date) {
+    const H = [[/\bchristmas eve\b/i, 12, 24], [/\bchristmas(?: day)?\b/i, 12, 25], [/\bnew year'?s eve\b/i, 12, 31], [/\bnew year'?s(?: day)?\b/i, 1, 1],
+      [/\bhalloween\b/i, 10, 31], [/\bvalentine'?s(?: day)?\b/i, 2, 14]];
+    for (const [re, mo, d] of H) if (re.test(s)) { date = yearless(mo, d); break; }
+  }
+  // A weekday on its own is its next occurrence (today counts); it only makes an event with a time.
+  const wdRe = new RegExp(`\\b(${AE_EV_WD})\\b\\.?,?`, "i");
+  m = s.match(wdRe);
+  if (m) {
+    const idx = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].indexOf(m[1].slice(0, 3).toLowerCase());
+    if (!date) { date = new Date(today); date.setDate(date.getDate() + ((idx - today.getDay() + 7) % 7)); needTime = true; }
+    cut(m);
+  }
+  if (!date && (m = s.match(/\b(today|tonight|tomorrow)\b/i))) {
+    date = new Date(today); if (/^tomorrow$/i.test(m[1])) date.setDate(date.getDate() + 1);
+    needTime = true; cut(m);
+  }
+  if (!date) return null;
+
+  // Times. 24-hour as written; otherwise am/pm, else 1-6 is the afternoon, 7-11 the morning, 12 noon.
+  const mins = (h, mi, mer) => {
+    h = +h; mi = +(mi || 0);
+    if (mi > 59 || h > 24) return null;
+    if (mer) { mer = mer.toLowerCase()[0]; if (h < 1 || h > 12) return null; h = (h % 12) + (mer === "p" ? 12 : 0); }
+    else if (h >= 1 && h <= 6) h += 12;
+    return h * 60 + mi;
+  };
+  const hm = (n) => `${p2(Math.floor(n / 60))}:${p2(n % 60)}`;
+  const MER = "(?:[ap]\\.?m\\.?)";
+  let start = null, duration = null; const extra = [];
+  if ((m = s.match(new RegExp(`(?<![\\d:./])(\\d{1,2})(?::(\\d{2}))?\\s*(${MER})?\\s*[-–—]\\s*(\\d{1,2})(?::(\\d{2}))?\\s*(${MER})?(?![\\d:])`, "i")))) {
+    const mer2 = (m[6] || "").replace(/\./g, "");
+    let a = mins(m[1], m[2], m[3] ? m[3].replace(/\./g, "") : (mer2 && +m[1] <= +m[4] ? mer2 : null)), b = mins(m[4], m[5], mer2 || null);
+    if (a != null && b != null) {
+      if (b <= a && b + 720 > a && !mer2) b += 720;
+      if (b > a) { start = a; duration = b - a; cut(m); }
+    }
+  }
+  if (start == null && (m = s.match(new RegExp(`@\\s*(\\d{1,2}(?::\\d{2})?\\s*${MER}?(?:\\s*,\\s*\\d{1,2}(?::\\d{2})?\\s*${MER}?)*)`, "i")))) {
+    const parts = m[1].split(/\s*,\s*/).map((t) => t.match(new RegExp(`^(\\d{1,2})(?::(\\d{2}))?\\s*(${MER})?$`, "i"))).filter(Boolean);
+    const vals = parts.map((t) => ({ v: mins(t[1], t[2], t[3] ? t[3].replace(/\./g, "") : null) })).filter((x) => x.v != null);
+    if (vals.length) { start = vals[0].v; for (const x of vals.slice(1)) extra.push(hm(x.v)); cut(m); }
+  }
+  if (start == null && (m = s.match(new RegExp(`(?:\\bat\\s+)?(?<![\\d:./])(\\d{1,2}):(\\d{2})\\s*(${MER})?(?![\\d:])|(?:\\bat\\s+)?(?<![\\d:./])(\\d{1,2})\\s*(${MER})(?![\\w])`, "i")))) {
+    const v = m[1] != null ? mins(m[1], m[2], m[3] ? m[3].replace(/\./g, "") : null) : mins(m[4], 0, m[5].replace(/\./g, ""));
+    if (v != null) { start = v; cut(m); }
+  }
+  if (start == null && (m = s.match(/(?:\bat\s+)?\bnoon\b/i))) { start = 720; cut(m); }
+  if (needTime && start == null) return null;
+  const title = s.replace(/\s+/g, " ").replace(/^[\s,.:;–—@-]+|[\s,.:;–—@-]+$/g, "").trim();
+  return { title: title || String(raw).trim(), date: iso(date), start: start != null ? hm(start) : null, duration, extra };
+}
+
 // Template keys that say nothing for this kind of record are dropped; the rest stay in house order.
 function aeFinPrune(fm) {
   const empty = (v) => v == null || v === "" || (Array.isArray(v) && !v.filter((x) => x != null && x !== "").length);
@@ -5536,7 +6031,7 @@ async function aeLandingRender(el, plugin, src) {
   } else if (folder && group === "moderation") {
     const pend = items.filter((i) => i.g === "pending").sort((a, b) => b.ctime - a.ctime);
     const p1 = ui.panel(panels, "Waiting for review", pend.length ? String(pend.length) : "");
-    if (!pend.length) ui.empty(p1, "Nothing waiting. b1u2th's captures, proposals and reports land here.");
+    if (!pend.length) ui.empty(p1, `Nothing waiting. ${aeAgent("Agents")} captures, proposals and reports land here.`);
     for (const i of pend.slice(0, 6)) ui.row(p1, { bar: "a", title: i.title, meta: ago(i.ctime), path: (i.path) });
     const dec = items.filter((i) => i.g === "approved" || i.g === "rejected");
     const p2 = ui.panel(panels, "Decided, to be moved", dec.length ? String(dec.length) : "");
@@ -5573,10 +6068,19 @@ function aeExplorerOrder(plugin) {
   const isFolder = (f) => !!f?.children;
   const patch = () => {
     if (orig) return true;
-    const v = app.workspace.getLeavesOfType("file-explorer")[0]?.view;
+    const leaf = app.workspace.getLeavesOfType("file-explorer")[0], v = leaf?.view;
     if (!v) return false;
+    // 1.16 phones start the Files view deferred (a placeholder until the sidebar opens), which has no
+    // getSortedFolderItems: that read as "this Obsidian has none". Load it, then patch (b1u 2026-12-23).
+    if (leaf.isDeferred || typeof v.getSortedFolderItems !== "function") {
+      if (leaf.isDeferred && typeof leaf.loadIfDeferred === "function" && !patch.loading) {
+        patch.loading = true; leaf.loadIfDeferred().then(() => { patch.loading = false; if (patch()) resort(); }).catch(() => { patch.loading = false; });
+      } else if (!leaf.isDeferred) console.warn("[ÆL] explorer order: this Obsidian has no getSortedFolderItems");
+      return false;
+    }
     proto = Object.getPrototypeOf(v);
-    if (typeof proto.getSortedFolderItems !== "function") { console.warn("[ÆL] explorer order: this Obsidian has no getSortedFolderItems"); return false; }
+    while (proto && !Object.prototype.hasOwnProperty.call(proto, "getSortedFolderItems")) proto = Object.getPrototypeOf(proto);
+    if (!proto) return false;
     orig = proto.getSortedFolderItems;
     proto.getSortedFolderItems = function (folder) {
       const items = orig.call(this, folder);
@@ -5638,6 +6142,7 @@ function aeExplorerOrder(plugin) {
     if (changed) await plugin.saveSettings?.("none");
   }));
   app.workspace.onLayoutReady(() => { if (patch()) resort(); });
+  plugin.registerEvent(app.workspace.on("layout-change", () => { if (!orig && patch()) resort(); }));
   return {
     refresh: () => { if (patch()) resort(); },
     move,   // (file, "up" | "down" | "top"): what the menu items call
@@ -5974,6 +6479,25 @@ function aeRenderPropRows(container, fm, { commit, onAdded, type, mobile = false
       });
     }
   }
+  // G-095 Phase 2c (b1u 2026-12-08: content-aware fields, suggested and left blank): the fields this type is about
+  // that the note lacks, one tap each. A tap writes the key empty and, on desktop, puts the cursor in it.
+  const suggested = aePropTyped(fm).filter(k => !(k in (fm || {})));
+  if (suggested.length && type && type !== "untyped") {
+    const srow = container.createEl("div", { cls: "toolbar-fm-row toolbar-fm-suggest" });
+    Object.assign(srow.style, { display: "flex", flexWrap: "wrap", gap: "4px", alignItems: "center" });
+    srow.createEl("label", { cls: "toolbar-fm-key", text: aeT("tb.props.suggested", { type }) });
+    for (const k of suggested) {
+      const chip = srow.createEl("button", { cls: "toolbar-fm-suggest-chip", text: `+ ${k}`, attr: { type: "button", "aria-label": aeT("tb.props.suggestAdd", { key: k }) } });
+      Object.assign(chip.style, { padding: "1px 8px", borderRadius: "10px", fontSize: "0.85em", border: "1px dashed var(--background-modifier-border)", background: "transparent", cursor: "pointer", boxShadow: "none" });
+      chip.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse") e.preventDefault(); });
+      chip.addEventListener("click", async (e) => {
+        e.preventDefault(); e.stopPropagation();
+        await commit(k, null);
+        onAdded?.();
+        if (!mobile) requestAnimationFrame(() => container.querySelector(`input[aria-label="${k}"]`)?.focus());
+      });
+    }
+  }
   // New property: pick or type a name (the house keys this note lacks, in house order), then a value (that key's
   // choices or values used before), then Add. An explicit button so a tap always does something on the phone.
   const add = container.createEl("div", { cls: "toolbar-fm-row toolbar-fm-add-row" });
@@ -6189,13 +6713,20 @@ function renderToolbar(dv, app) {
       if (popup.contains(e.target) || chevronBtn.contains(e.target)) return;
       closePopup();
     }
-    function onKeyDown(e) { if (e.key === "Escape") closePopup(true); }
+    function onKeyDown(e) {
+      if (e.key === "Escape") { closePopup(true); return; }
+      // G-095 Phase 2d (b1u 2026-12-08): typing in the note closes the panel that covers the caret. Only keys that
+      // change text, typed outside the panel; shortcuts and caret moves leave it open, and the per-type memory is kept.
+      if (e.ctrlKey || e.metaKey || e.altKey || popup.contains(e.target)) return;
+      if (!(e.key.length === 1 || e.key === "Enter" || e.key === "Backspace" || e.key === "Delete")) return;
+      if (e.target?.closest?.(".cm-editor, .markdown-source-view, [contenteditable='true'], .inline-title")) closePopup();
+    }
 
     async function commitValue(key, parsed) {
       const activeFile = dv.leaf?.view?.file ?? app.workspace.getActiveFile();
       if (!activeFile) return;
       try {
-        await aeWriteProp(app, activeFile, key, parsed);
+        await aeCommitProp(app, activeFile, key, parsed);
       } catch (e) {
         console.error("[ÆL toolbar] frontmatter edit failed:", e);
       }
@@ -6227,7 +6758,9 @@ function renderToolbar(dv, app) {
     });
 
     // Restore: a type whose panel was left open reopens on the next note of that type.
-    if (AETHER_RT.settings?.propsRemember !== false && aePropState(noteType()).open) {
+    // Only when the note is opened, never on a redraw: a background write to an open note (cron, goals.py,
+    // Cortex) redraws its bar, and reopening here made the panel pop up at idle (b1u 2026-12-09).
+    if (AETHER_RT.settings?.propsRemember !== false && !AETHER_RT._tbRedraw && aePropState(noteType()).open) {
       requestAnimationFrame(() => { if (bar.isConnected && !popup.classList.contains("is-open")) openPopup(false); });
     }
   }
@@ -6238,6 +6771,12 @@ function renderToolbar(dv, app) {
   // ────────────────────────────────────────────────────────────────────────
   function renderMobile() {
     const leafContent = leaf.querySelector(".workspace-leaf-content") ?? leaf;
+    // 1.16 phones draw the sidebars in their own web view, with Obsidian's own bottom bar (sync, the note's name,
+    // ⋯). The pill sat under it (Signifiers in the right sidebar, b1u 2026-12-22), and a docked note doesn't need
+    // the omnibar there: no pill in a sidebar's document.
+    if (leafContent.ownerDocument !== document && document.body.classList.contains("has-sidebar-web-view")) {
+      leafContent.querySelector(".toolbar-bar--mobile")?.remove(); return;
+    }
     if (getComputedStyle(leafContent).position === "static") leafContent.style.position = "relative";
 
     leafContent.querySelector(".toolbar-bar--mobile")?.remove();
@@ -6245,6 +6784,7 @@ function renderToolbar(dv, app) {
     leafContent.querySelector(".toolbar-drawer-backdrop")?.remove();
 
     const bar = leafContent.createEl("div", { cls: "toolbar-bar--mobile" });
+    aeMountOmniFold(leafContent, bar);
     aeWireToolbarCustomize(app, bar, () => dv.leaf?.view?.file ?? app.workspace.getActiveFile());
     const displayName = title.replace(/^\p{Emoji_Presentation}+\s*/u, "");
     // In daily seek mode (toolbar-mode: daily) the resting breadcrumb shows
@@ -6500,7 +7040,7 @@ function renderToolbar(dv, app) {
     const fmFile = () => dv.leaf?.view?.file ?? app.workspace.getActiveFile();
     const fmCommit = async (key, parsed) => {
       const f = fmFile(); if (!f) return;
-      try { await aeWriteProp(app, f, key, parsed); }
+      try { await aeCommitProp(app, f, key, parsed); }
       catch (e) { console.error("[ÆL] frontmatter edit failed:", e); }
     };
     const placeFmSheetForKeyboard = () => {
@@ -6708,7 +7248,23 @@ function renderToolbar(dv, app) {
       // of which branch ran — see the ring-buffer note further down.
       let dbgRawTop = null, dbgInPlausibleZone = null, dbgNoBigJump = null;
       if (!nativeToolbar) {
-        toolbarTop = leafContent.clientHeight - 60;
+        // Obsidian 1.16 (b1u 2026-12-22): phones get a floating navbar (body.is-floating-nav, .mobile-navbar,
+        // fixed, --navbar-height tall at --navbar-bottom-offset). Sit just above it rather than over it.
+        const nav = document.body.classList.contains("is-floating-nav") ? document.querySelector(".mobile-navbar") : null;
+        const nr = nav && getComputedStyle(nav).display !== "none" ? nav.getBoundingClientRect() : null;
+        // While the navbar is hidden (the startup animation, a scroll) its element is detached and can't be
+        // measured; the pill was then placed by the old fallback, over where the navbar comes back (S23, 12-23).
+        // Measure where the navbar sits from Obsidian's own variables instead.
+        let navTop = nr && nr.height && nr.top > leafContentRect.top + leafContent.clientHeight * 0.5 ? nr.top : null;
+        if (navTop == null && document.body.classList.contains("is-floating-nav")) {
+          const probe = document.body.createDiv();
+          probe.style.cssText = "position:fixed;left:0;width:1px;bottom:var(--navbar-bottom-offset);height:var(--navbar-height);visibility:hidden;pointer-events:none";
+          const pr = probe.getBoundingClientRect(); probe.remove();
+          if (pr.height) navTop = pr.top;
+        }
+        toolbarTop = navTop != null
+          ? Math.min(navTop - leafContentRect.top, leafContent.clientHeight) - 4
+          : leafContent.clientHeight - 60;
         lastToolbarTop = null;
       } else {
         // Android slides .mobile-toolbar with a 350 ms translateY when the keyboard height changes; its rect then
@@ -6814,6 +7370,11 @@ function renderToolbar(dv, app) {
     // same frame as the leaf (the 150 ms debounce was the visible jump on keyboard open, G-095).
     const roMobile = new ResizeObserver(() => applyMobileLayout());
     roMobile.observe(leafContent);
+    // Obsidian 1.16's floating navbar lays out after the pill's first pass (measured on the S23: the pill stayed
+    // on the fallback height until something else re-ran layout), so follow the navbar too.
+    const navEl = document.querySelector(".mobile-navbar");
+    if (navEl) roMobile.observe(navEl);
+    setTimeout(applyMobileLayout, 600); setTimeout(applyMobileLayout, 2000);
     // Android never resizes the viewport for the keyboard, so visualViewport "resize" never fires there. The
     // shell's keyboardWillShow/keyboardWillHide do (Obsidian's own toolbar uses them); follow the toolbar for
     // the length of its animation, and again if the keyboard closes before it settles.
@@ -9882,7 +10443,7 @@ function renderCalendar(dv, app, settings = {}, opts = {}) {
     const primary = actions.createDiv({ cls: "aether-cal-btn aether-cal-btn--primary", text: aeT(hasNote ? "cal.openNote" : "cal.newDaily") });
     primary.addEventListener("click", () => sharedNavigateTo(app, dailyPath(sel)));
     actions.createDiv({ cls: "aether-cal-btn", text: aeT("cal.newTask") }).addEventListener("click", () => createDated("task", sel));
-    actions.createDiv({ cls: "aether-cal-btn", text: "+ Event" }).addEventListener("click", () => createDated("capture", sel));
+    actions.createDiv({ cls: "aether-cal-btn", text: "+ Event" }).addEventListener("click", () => createDated("event", sel));
   }
 
   // ─────────────────────────────── WEEK ───────────────────────────────────
@@ -10726,7 +11287,8 @@ async function createNoteFromTemplate(app, type, title) {
     .trim()
     .replace(/\.+$/, ""); // Windows disallows trailing dots/spaces in filenames
   // A person isn't an open item: it files straight to Notes/People (G-137). Mirrors create-note-from-template.js.
-  const destDirFinal   = metaType === "person" ? "Notes/People" : metaType === "organization" ? "Notes/Organizations" : `Inbox/${destName}`;
+  // An event files with captures (aeTypeFolder); it has its own Template-Event.md.
+  const destDirFinal   = metaType === "person" ? "Notes/People" : metaType === "organization" ? "Notes/Organizations" : metaType === "event" ? "Inbox/Capture" : `Inbox/${destName}`;
   let   destPath       = `${destDirFinal}/${fileName}.md`;
 
   // Deduplicate
@@ -11607,17 +12169,35 @@ function aeBootSplash(plugin, { force = false } = {}) {
   const log = el.createEl("pre", { cls: "ae-boot-log", attr: { "aria-label": "Startup log" } });
   const mode = S.splashMode === "day" ? "day" : S.splashMode === "night" ? "night" : "solar drift";
   const nPlugins = app.plugins?.enabledPlugins?.size ?? 0;
+  // b1u 2026-12-23: the Æther release on its own line, each enabled plugin under "plugins", and "new" beside
+  // anything whose version changed since the last start on this device (then "ok" from the next start on).
+  const PV_KEY = "ae-boot-plugin-versions";
+  let seen = {}; try { seen = JSON.parse(localStorage.getItem(PV_KEY) || "{}"); } catch {}
+  const firstRun = !Object.keys(seen).length, now2 = {};
+  const status = (id, v) => { now2[id] = v; return firstRun || seen[id] === v ? "ok" : "new"; };
+  const plugs = [...(app.plugins?.enabledPlugins ?? [])].map((id) => app.plugins.manifests?.[id]).filter(Boolean)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const loaderSt = status("global-loader", plugin.manifest.version);
+  const plugRows = plugs.filter((m) => m.id !== "global-loader").map((m, i, arr) =>
+    [0.30 + 0.09 * (i + 1) / (arr.length + 1), "  " + (m.name.length > 15 ? m.name.slice(0, 14) + "…" : m.name), m.version, status(m.id, m.version)]);
+  try { localStorage.setItem(PV_KEY, JSON.stringify({ ...seen, ...now2 })); } catch {}
   const rows = [
-    [0.06, "mounting vault", app.vault.getName(), false],
-    [0.18, "Æther Loader", plugin.manifest.version, true],
-    [0.29, "plugins", `${nPlugins} enabled`, true],
-    [0.40, "accent", mode, false],
-  ].map(([at, k, val, ok]) => {
+    [0.06, "mounting vault", app.vault.getName(), ""],
+    [0.12, "Æther", "…", ""],
+    [0.18, "Æther Loader", plugin.manifest.version, loaderSt],
+    [0.29, "plugins", `${nPlugins} enabled`, "ok"],
+    ...plugRows,
+    [0.40, "accent", mode, ""],
+  ].map(([at, k, val, st]) => {
     const ln = log.createSpan({ cls: "ae-boot-ln" });
-    ln.appendText("> " + k.padEnd(18) + val + (ok ? " " : ""));
-    if (ok) ln.createSpan({ cls: "ae-boot-ok", text: "ok" });
-    return { at, ln };
+    const v = ln.createSpan({ text: "> " + k.padEnd(18) + val + (st ? " " : "") });
+    if (st) ln.createSpan({ cls: st === "new" ? "ae-boot-new" : "ae-boot-ok", text: st });
+    return { at, ln, v, k };
   });
+  // The release version lives in .obsidian/aether-build.json (written by the release build); a working copy has none.
+  { const r = rows.find((x) => x.k === "Æther");
+    app.vault.adapter.read(`${app.vault.configDir}/aether-build.json`).then((t) => JSON.parse(t).version || "?").catch(() => "working copy")
+      .then((ver) => { r.v.setText("> " + "Æther".padEnd(18) + ver); }); }
   const workspace = { at: 0.5, ln: log.createSpan({ cls: "ae-boot-ln", text: "> " + "workspace".padEnd(18) + "ready" }) };
   const bar = el.createDiv({ cls: "ae-boot-bar" });
   bar.createSpan({ cls: "ae-boot-brand", text: "ÆTHER" });
@@ -11659,7 +12239,7 @@ function aeBootSplash(plugin, { force = false } = {}) {
 }
 
 // ── New-tab screen ────────────────────────────────────────────────────────
-const AE_NEWTAB_TYPES = ["capture", "task", "journal", "study", "finance", "health", "digest", "evergreen"];
+const AE_NEWTAB_TYPES = ["capture", "task", "event", "journal", "study", "finance", "health", "digest", "evergreen"];
 
 function aeNewTabInject(plugin) {
   const app = plugin.app, S = plugin.settings;
@@ -11689,20 +12269,26 @@ function aeNewTabInject(plugin) {
       } catch (e) { console.error("[ÆL] new note failed:", e); new Notice(aeT("newtab.failed", { error: e?.message ?? e })); }
     };
     const row = ui.createDiv({ cls: "ae-newtab-row" });
-    const btn = (text, cls, fn, kbd) => {
+    // Each button leads with its Lucide icon, for reading at a glance (b1u 2026-12-23).
+    const btn = (text, cls, fn, kbd, icon) => {
       const b = row.createEl("button", { cls: "ae-newtab-btn" + (cls ? " " + cls : ""), attr: { type: "button" } });
       b.createSpan({ text });
+      if (icon) aeIconEl(b, icon, "ae-ico ae-newtab-ico");
       if (kbd && !aeIsMobile(app)) b.createEl("kbd", { text: kbd });
       b.addEventListener("click", fn);
     };
     const cmd = (id) => () => { app.workspace.setActiveLeaf(leaf, { focus: true }); app.commands.executeCommandById(id); };
-    btn(aeT("newtab.capture"), "is-primary", () => open("capture"));
-    btn(aeT("newtab.goto"), "", cmd("switcher:open"), "Ctrl O");
-    btn(aeT("newtab.today"), "", cmd("daily-notes"));
-    btn(aeT("newtab.close"), "is-ghost", () => leaf.detach());
+    btn(aeT("newtab.capture"), "is-primary", () => open("capture"), null, AE_TYPE_ICONS.capture);
+    btn(aeT("newtab.goto"), "", cmd("switcher:open"), "Ctrl O", "file-search");
+    btn(aeT("newtab.today"), "", cmd("daily-notes"), null, "calendar-days");
+    // Home: another way back to Main (b1u 2026-12-23).
+    btn(aeT("newtab.home"), "", async () => { const m = app.vault.getAbstractFileByPath("Main.md"); if (m) await leaf.openFile(m); }, null, "home");
+    // Phones close tabs from Obsidian's own tab button, so Close only repeated it there.
+    if (!aeIsMobile(app)) btn(aeT("newtab.close"), "is-ghost", () => leaf.detach(), null, "x");
     const chips = ui.createDiv({ cls: "ae-newtab-chips", attr: { role: "group", "aria-label": aeT("newtab.types") } });
     for (const type of AE_NEWTAB_TYPES) {
       const c = chips.createEl("button", { cls: "ae-newtab-chip", text: aeStr("type." + type) ?? type, attr: { type: "button" } });
+      { const i = aeIconEl(c, AE_TYPE_ICONS[type], "ae-ico ae-newtab-ico"); if (i) i.style.color = `var(--ae-c-${type}, var(--ae-c-misc, currentColor))`; }
       c.addEventListener("click", () => open(type));
     }
     // Drag-and-drop import (G-079), desktop only: a vault folder plans an import, a ticked plan note applies it.
@@ -11729,6 +12315,10 @@ function aeNewTabInject(plugin) {
     }
     host.__aeLens = new AeLens(plugin, host, {
       mode: "idle",
+      // 1.16 phones: the logo sits a little higher and smaller, so the buttons and every type chip fit above the
+      // floating navbar without scrolling (b1u 2026-12-23).
+      geom: (w, h, portrait) => (portrait && document.body.classList.contains("is-mobile") && document.body.classList.contains("is-floating-nav")
+        ? { gB: w * 0.46, cy: Math.max(h * 0.2, 150) } : null),
       onLayout: (l) => { ui.style.top = Math.round(l.cy + l.gB * 0.66) + "px"; },
       // "Weather behind every note" reaches the new tab too, drawn through the lens like Main's sky (same cached weather).
       onDraw: (ctx, st, t, l) => { const wx = S.weatherEverywhere && plugin._wxNow?.(); if (wx && typeof aeWxDraw === "function") aeWxDraw(ctx, st, t, l, wx); },
@@ -11817,6 +12407,7 @@ body[inert]{background:#0e0d17!important}body.theme-light[inert]{background:#f4f
 .ae-boot-ln{display:block;opacity:0}
 .ae-boot-ln.is-on{opacity:1}
 .ae-boot-ok{color:var(--ae-ok)}
+.ae-boot-new{color:var(--ae-tone-a,var(--interactive-accent))}
 .ae-boot-bar{position:absolute;left:0;right:0;bottom:0;height:34px;display:flex;align-items:center;gap:16px;padding:0 24px;box-sizing:border-box;background:var(--ae-glass);border-top:1px solid var(--ae-line);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);z-index:1}
 .ae-boot-brand{font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--ae-tone-b)}
 .ae-boot-track{flex:1;height:2px;border-radius:999px;background:var(--ae-line);overflow:hidden}
@@ -11848,6 +12439,18 @@ body.ae-newtab-on .workspace-leaf-content[data-type="empty"] .empty-state-contai
 .is-mobile .ae-newtab-btn{height:48px;width:100%}
 .is-mobile .ae-newtab-chip{height:44px}
 .is-mobile .ae-newtab-title{font-size:24px;line-height:30px}
+/* Obsidian 1.16 phones: the buttons and type chips ran under the floating navbar (b1u 2026-12-23). The panel ends
+   above it and scrolls if the screen is short; buttons are a little shorter. */
+body.is-mobile.is-floating-nav .ae-newtab-ui{gap:14px}
+body.is-mobile.is-floating-nav .ae-newtab-btn{height:44px;flex:none}
+/* New capture across the top, the other four two by two. */
+body.is-mobile.is-floating-nav .ae-newtab-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+body.is-mobile.is-floating-nav .ae-newtab-row{grid-template-columns:repeat(3,1fr)}
+body.is-mobile.is-floating-nav .ae-newtab-row > .ae-newtab-btn.is-primary{grid-column:1 / -1}
+body.is-mobile.is-floating-nav .ae-newtab-row > .ae-newtab-btn:not(.is-primary){flex-direction:column;gap:2px;height:58px;font-size:12px;padding:0 4px}
+.ae-newtab-ico{display:inline-flex;align-items:center}.ae-newtab-ico svg{width:16px;height:16px}
+.ae-newtab-chip{display:inline-flex;align-items:center;gap:6px}
+body.is-mobile.is-floating-nav .ae-newtab-chip{height:40px}
 `;
 // ── END LENS RUNTIME ──
 
@@ -12204,7 +12807,7 @@ function aeMainBeat(box, hb, S, open) {
   const rows = hb?.rows, days = hb?.days;
   if (S.mainHeartbeat === false || !rows || !Array.isArray(days) || !days.length) { box.style.display = "none"; return; }
   box.style.display = "";
-  const names = { b1u2th: "b1u2th", b1u: S.demoMode ? aeUserName(S) : (S.userName || "you") };
+  const names = { b1u2th: aeAgent("Agent"), b1u: S.demoMode ? aeUserName(S) : (S.userName || "you") };
   for (const key of ["b1u2th", "b1u"]) {
     const r = rows[key]; if (!r || !Array.isArray(r.total)) continue;
     const max = Math.max(1, ...r.total);
@@ -13959,11 +14562,21 @@ function aeMainBuild(plugin, leaf, host, file) {
         .replace(/[ \t]{2,}/g, " ").replace(/[ \t]+$/gm, "").trim();
       const first = body.split(/\r?\n/)[0].replace(/[#^\[\]|]/g, " ").replace(/\s+/g, " ").trim();
       const title = first.length > 60 ? first.slice(0, 57).trim() + "…" : first;
-      const path = await createNoteFromTemplate(app, "capture", title || (tags[0] ? `${tags[0]} ${calIso(new Date())}` : `Capture ${calIso(new Date())}`));
+      // G-151: a date (and time) in the line makes it an event with calendar/start/duration filled in.
+      let ev = null;
+      try { ev = aeEventParse(body); } catch (e) { console.warn("[ÆL] event parse failed:", e); }
+      const evTitle = ev ? (ev.title.length > 60 ? ev.title.slice(0, 57).trim() + "…" : ev.title) : "";
+      const path = await createNoteFromTemplate(app, ev ? "event" : "capture", ev ? evTitle : (title || (tags[0] ? `${tags[0]} ${calIso(new Date())}` : `Capture ${calIso(new Date())}`)));
       const f = path && app.vault.getAbstractFileByPath(path);
       if (!f) throw new Error("the note was not created");
       // The template can leave blank lines after the frontmatter; the capture starts right under it, at the top.
-      await app.vault.process(f, (d) => d.replace(/\s*$/, "\n") + (body ? body + "\n" : ""));
+      // An event keeps what you typed in the body, and any extra times after the first.
+      await app.vault.process(f, (d) => d.replace(/\s*$/, "\n") + (body ? body + "\n" : "") + (ev && ev.extra.length ? `\nOther times: ${ev.extra.join(", ")}\n` : ""));
+      if (ev) await app.fileManager.processFrontMatter(f, (fm) => {
+        fm.calendar = ev.date;
+        if (ev.start) fm.start = ev.start;
+        if (ev.duration) fm.duration = ev.duration;
+      });
       if (tags.length) await app.fileManager.processFrontMatter(f, (fm) => {
         const had = (Array.isArray(fm.tags) ? fm.tags : fm.tags ? [fm.tags] : []).filter((t) => t != null && String(t).trim());
         fm.tags = [...new Set([...had.map(String), ...tags])];
@@ -13976,7 +14589,8 @@ function aeMainBuild(plugin, leaf, host, file) {
       capNote.empty();
       capNote.createSpan({ text: aeT("main.capture.filed") });
       const a = capNote.createEl("a", { text: f.basename, attr: { href: "#" } });
-      a.addEventListener("click", (ev) => { ev.preventDefault(); openFile(f.path)(ev); }); a._aeLink = f.path;
+      a.addEventListener("click", (ev2) => { ev2.preventDefault(); openFile(f.path)(ev2); }); a._aeLink = f.path;
+      if (ev) capNote.createSpan({ text: ` · ${ev.date}${ev.start ? " " + ev.start : ""}` });
       setTimeout(refresh, 600);
     } catch (err) {
       console.error("[ÆL] capture failed:", err);
@@ -16955,9 +17569,106 @@ function aeGlAttach(view, ctl) {
     r.hanger.addChildAt(layer, 0);
     return layer;
   };
+  // Chakra and category colours (b1u 2026-12-08). Zoomed out, every note on the helix takes its chakra band's colour,
+  // so the figure reads as seven bands; zooming in, each note shifts to its category's own shade (its hub's), which
+  // sits inside that band's hue family, so the categories reveal themselves without leaving their chakra. The blend
+  // is measured against the zoom that fits the whole helix, so a 30-note vault and a 900-note one behave the same.
+  // Orphans, the hovered note and a focused note keep Obsidian's colours. Off: Settings, graph colours.
+  let ccKey = "", ccMap = null, ccFit = 0, ccState = "";
+  const ccNum = (v, d) => (v !== null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
+  const ccPalette = () => {
+    const P = ctl.layoutPositions(), D = P && P.dna;
+    if (!D || !Array.isArray(D.bands) || !D.bands.length || !P.nodes) return null;
+    const key = ctl.layoutVer + "|" + Object.keys(P.nodes).length;
+    if (key === ccKey) return ccMap;
+    ccKey = key; ccState = "";
+    const bandHue = new Map(D.bands.map((b, i) => [ccNum(b.chakra, i), ccNum(b.hue, 0)]));
+    const byBand = new Map();
+    for (const [id, v] of Object.entries(P.nodes)) if (v && v[2] === "h") { if (!byBand.has(v[3])) byBand.set(v[3], []); byBand.get(v[3]).push([v[1], id]); }
+    // A band's hubs share out a small spread round its hue, top to bottom: related, still told apart. The spread stays
+    // inside the band's own family (under 40% of the gap to the nearest other band's hue: root 0 and sacral 25 are
+    // close), and neighbouring hubs alternate lighter and darker, so a narrow family still separates its categories.
+    const hues = [...bandHue.values()];
+    const gapOf = (h) => Math.min(...hues.filter((x) => x !== h).map((x) => { const d = Math.abs(((x - h + 540) % 360) - 180); return d; }), 120);
+    const hubHue = new Map();
+    for (const [b, list] of byBand) {
+      list.sort((a, c) => a[0] - c[0]);
+      const base = bandHue.has(b) ? bandHue.get(b) : 0, half = Math.min(20, 0.4 * gapOf(base));
+      const k = list.length, step = k > 1 ? (2 * half) / (k - 1) : 0;
+      list.forEach(([, id], i) => hubHue.set(id, [base, base + (i - (k - 1) / 2) * step, i % 2 ? -0.07 : 0.05]));
+    }
+    ccMap = new Map();
+    for (const [id, v] of Object.entries(P.nodes)) {
+      const hh = !v ? null : v[2] === "h" ? hubHue.get(id) : v[2] === "l" ? hubHue.get(v[6]) : null;
+      if (hh) ccMap.set(id, hh);
+    }
+    const y0 = ccNum(D.y0, 0), y1 = ccNum(D.y1, 0);
+    ccFit = Math.abs(y1 - y0) + 2 * ccNum(D.amplitude, 1800);   // the helix's height, graph units, with a margin
+    return ccMap;
+  };
+  const ccPatch = (n) => {
+    const proto = n && Object.getPrototypeOf(n);
+    if (!proto || proto.__aeCC || typeof proto.getFillColor !== "function") return;
+    const orig = proto.getFillColor;
+    proto.__aeCC = orig;
+    proto.getFillColor = function () {
+      const c = this.__aeCol, t = this.renderer;
+      if (c && t && t.getHighlightNode() !== this && this.type !== "focused") return c;
+      return orig.call(this);
+    };
+  };
+  // Zoom out as far as the whole helix needs (b1u 2026-12-08: "should always encompass the helix, no matter how long
+  // it grows"). Obsidian stops at 1/128, where a big vault's helix is taller than a sidebar pane; this view's own
+  // updateZoom is Obsidian's with the floor lowered to fit the helix (never raised). Put back on detach.
+  const zoomOrig = Object.prototype.hasOwnProperty.call(r, "updateZoom") ? r.updateZoom : null;
+  const zoomFloor = () => {
+    ccPalette();
+    const need = ccFit > 0 && r.height > 0 ? (0.9 * r.height) / ccFit : 1 / 128;
+    return Math.min(1 / 128, need);
+  };
+  r.updateZoom = function () {
+    const lo = zoomFloor();
+    let t = this.scale, e = (this.targetScale = Math.min(8, Math.max(lo, this.targetScale)));
+    let i = this.panX, p = this.panY;
+    if ((t > e ? t / e : e / t) - 1 >= 0.01) {
+      let a = this.zoomCenterX, s = this.zoomCenterY;
+      if (a === 0 && s === 0) { const c = window.devicePixelRatio; a = (this.width / 2) * c; s = (this.height / 2) * c; }
+      const l = { x: (a - i) / t, y: (s - p) / t };
+      t = e + (t - e) * 0.85;
+      i -= l.x * t + i - a; p -= l.y * t + p - s;
+      this.changed();
+    }
+    this.setPan(i, p);
+    this.setScale(t);
+  };
+  const zoomRestore = () => { if (zoomOrig) r.updateZoom = zoomOrig; else delete r.updateZoom; };
+  const ccApply = () => {
+    if (o.chakraColors === false) { if (ccState !== "off") { for (const n of r.nodes) n.__aeCol = null; ccState = "off"; } return; }
+    const m = ccPalette();
+    if (!m || !r.nodes.length) return;
+    ccPatch(r.nodes[0]);
+    // 0 at the zoom that fits the whole helix (and below), 1 at eight times closer; eased.
+    const fit = ccFit > 0 && r.height > 0 ? r.height / ccFit : r.scale;
+    const t = Math.max(0, Math.min(1, Math.log(Math.max(1e-6, r.scale / fit) / 1.5) / Math.log(8 / 1.5)));
+    const tt = t * t * (3 - 2 * t), st = Math.round(tt * 24) + "|" + r.nodes.length + "|" + ccKey + "|" + r.nodes.reduce((k, n) => k + (n.color ? 1 : 0), 0);
+    if (st === ccState) return;
+    ccState = st;
+    for (const n of r.nodes) {
+      const hh = m.get(n.id) || m.get(String(n.id).replace(/\.md$/i, ""));
+      if (!hh) { n.__aeCol = null; continue; }
+      // Up close a note shows its own colour (b1u 2026-12-08: "note colors reveal themselves"): its colour group's, as
+      // Obsidian would draw it; a note no group colours takes its category's shade in the band's family instead.
+      const band = aeGlHsl(((hh[0] % 360) + 360) % 360, 0.62, 0.6);
+      const near = n.color && typeof n.color.rgb === "number" ? [(n.color.rgb >> 16) & 255, (n.color.rgb >> 8) & 255, n.color.rgb & 255]
+        : aeGlHsl(((hh[1] % 360) + 360) % 360, 0.75, 0.64 + hh[2]);
+      const c = band.map((v, j) => Math.round(v + (near[j] - v) * tt));
+      n.__aeCol = { a: 1, rgb: (c[0] << 16) | (c[1] << 8) | c[2] };
+    }
+  };
   // Runs inside the graph's own draw (our container renders before the circles), so a circle Obsidian just recreated
   // gets its icon in the same frame, and icon sizes follow a zoom continuously instead of jumping every 300 ms.
   const perFrame = () => {
+    ccApply();
     // The node set just arrived or changed (a graph opening attaches before its nodes exist): choose icons now, in
     // this frame, rather than up to 300 ms later, so the first frame with dots is already the frame with icons.
     // The same for a pane that was hidden (sidebar tab, collapsed split: zero size) and is shown again.
@@ -17353,7 +18064,9 @@ function aeGlAttach(view, ctl) {
   const navFollow = (n) => {
     if (!n || n.x == null || !(r.width > 0 && r.height > 0) || o.navFollow === false) return;
     const d = devicePixelRatio, W = r.width * d, H = r.height * d, x = n.x * r.scale + r.panX, y = n.y * r.scale + r.panY, m = 0.12;
-    if (x > W * m && x < W * (1 - m) && y > H * m && y < H * (1 - m)) return;
+    // b1u 2026-12-08: follow means centre on the note you open, even one already in view (with the whole helix showing,
+    // every note was "in view" and nothing moved). navFollow: "edges" keeps the old off-screen-only behaviour.
+    if (o.navFollow === "edges" && x > W * m && x < W * (1 - m) && y > H * m && y < H * (1 - m)) return;
     const fx = r.panX, fy = r.panY, tx = W / 2 - n.x * r.scale, ty = H / 2 - n.y * r.scale, t0 = performance.now(), dur = aeReduceMotion() ? 0 : 450;
     cancelAnimationFrame(followRaf);
     const step = () => {
@@ -17918,6 +18631,7 @@ function aeGlAttach(view, ctl) {
     if (dead) return;
     dead = true;
     clearInterval(timer);
+    try { zoomRestore(); } catch (e) { console.error("[ÆL] zoom restore failed:", e); }
     if (org) { try { org.detach(); } catch (e) { console.error("[ÆL] organism layout release failed:", e); } org = null; }
     clearTimeout(cardHideT);
     host.removeEventListener("pointermove", onHypMove); host.removeEventListener("pointerdown", onHypDown);
@@ -18631,6 +19345,21 @@ class AetherLoaderPlugin extends Plugin {
     } });   // console checks for G-123
     // Lens (G-099): cover the window right away on a cold start; new-tab screen on empty leaves.
     try { aeBootSplash(this); } catch (e) { console.error("[ÆL] startup animation failed:", e); }
+    aeHideNavDuringSplash(this.app);
+    aeFeedNavbarScroll(this);
+    // body.ae-kb-open while the phone keyboard is up (the shell's keyboardWillShow/Hide; Android doesn't resize the
+    // viewport for it), so screen-fixed panels such as the scratchpad can end above the keyboard.
+    if (this.app.isMobile) {
+      this.registerDomEvent(window, "keyboardWillShow", () => document.body.classList.add("ae-kb-open"));
+      this.registerDomEvent(window, "keyboardWillHide", () => document.body.classList.remove("ae-kb-open"));
+      this.register(() => document.body.classList.remove("ae-kb-open"));
+    }
+    try { aeIconicShim(this); } catch (e) { console.error("[ÆL] iconic shim failed:", e); }
+    try { aeQuickCaptureHandoff(this); } catch (e) { console.error("[ÆL] quick capture hand-off failed:", e); }
+    // A scratchpad opened as a note, however it's reached (link, search, the rail's button), starts at its newest entry.
+    this.registerEvent(this.app.workspace.on("file-open", (f) => {
+      if (f && /\/Scratchpads\/[^/]+ Scratchpad\.md$/.test(f.path)) { const l = this.app.workspace.getMostRecentLeaf?.(); if (l?.view?.file === f) aeScrollNoteToEnd(l); }
+    }));
     this.bootTrace.splash = document.querySelector(".ae-boot") ? Math.round(performance.now()) : "skipped";
     this.bootTrace.layoutReadyAtSplash = !!this.app.workspace.layoutReady;
     // snippets/aether-boot.css keeps the workspace hidden until this class is set: now the animation covers the
@@ -18643,7 +19372,7 @@ class AetherLoaderPlugin extends Plugin {
       this.app.vault.adapter.write(`${this.manifest.dir}/boot-trace-${this.app.isMobile ? "mobile" : "desktop"}.json`,
         JSON.stringify(t, null, 1)).catch(() => {});
     }, 1500));
-    this.addCommand({ id: "replay-startup-animation", name: "Replay startup animation", callback: () => aeBootSplash(this, { force: true }) });
+    this.addCommand({ id: "replay-startup-animation", name: "Replay startup animation", callback: () => { aeBootSplash(this, { force: true }); aeHideNavDuringSplash(this.app); } });
     this.app.workspace.onLayoutReady(() => {
       const t = setTimeout(() => aeUpdateCheck(this).catch((e) => console.warn("[ÆL] update check:", e)), 30000);
       const iv = setInterval(() => aeUpdateCheck(this).catch((e) => console.warn("[ÆL] update check:", e)), 6 * 3600 * 1000);
@@ -18834,6 +19563,7 @@ class AetherLoaderPlugin extends Plugin {
 
     // ── Finance: a status turned done fills in `paid:` with today (b1u 2026-11-17) ──
     // Statuses are read once after layout so only real changes count; a note made since then counts as changed.
+    aeWatchProps(this);
     this._finStatus = new Map(); this._finPrimedAt = Infinity;
     const finState = (f) => { const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
       return fm && String(fm.type).toLowerCase() === "finance" && !f.path.includes("Templates/") ? fm : null; };
@@ -18951,6 +19681,15 @@ class AetherLoaderPlugin extends Plugin {
     aeDebug("unloading");
     try { aeLensTeardown(); } catch (e) { console.error("[ÆL] lens teardown failed:", e); }
     try { aeMainTeardown(); } catch (e) { console.error("[ÆL] main teardown failed:", e); }
+    // Chakra colours: give the graph's nodes back Obsidian's own getFillColor.
+    try {
+      for (const t of ["graph", "localgraph"]) for (const l of this.app.workspace.getLeavesOfType(t)) {
+        const ns = l.view?.renderer?.nodes || [];
+        for (const n of ns) n.__aeCol = null;
+        const p = ns[0] && Object.getPrototypeOf(ns[0]);
+        if (p && p.__aeCC) { p.getFillColor = p.__aeCC; delete p.__aeCC; }
+      }
+    } catch (e) { console.error("[ÆL] graph colour reset failed:", e); }
     try { this.windowTweaks?.stop(); } catch (e) { console.error("[ÆL] window reset failed:", e); }
     try { this.ticker?.stop(); } catch (e) { console.error("[ÆL] ticker stop failed:", e); }
     try { this._explorerOrder?.stop(); } catch (e) { console.error("[ÆL] explorer order reset failed:", e); }
@@ -19103,7 +19842,7 @@ class AetherLoaderPlugin extends Plugin {
         content.classList.toggle("dashboard", add && css.includes("dashboard"));
       }
       if (wants) {
-        this._injectToolbar(leaf, file, Array.isArray(fm?.toolbar) ? fm : aeDefaultToolbarFm(this.app, fm));
+        this._injectToolbar(leaf, file, Array.isArray(fm?.toolbar) ? aeRetypeToolbarFm(this.app, fm) : aeDefaultToolbarFm(this.app, fm));
       } else {
         const bar = leaf.containerEl?.querySelector(":scope > .toolbar-bar");
         if (bar) { if (bar.__aeTeardown) bar.__aeTeardown(); else bar.remove(); }
@@ -19135,15 +19874,36 @@ class AetherLoaderPlugin extends Plugin {
   }
 
   _injectToolbar(leaf, file, fm) {
-    // Guard: don't re-inject if bar already present and file unchanged
-    const existing = leaf.view?.containerEl?.querySelector(".toolbar-bar, .toolbar-bar--mobile");
-    if (existing) return;
+    // G-095 Phase 2a (b1u 2026-12-08): a bar is redrawn when what it was drawn from changes (its buttons, mode,
+    // type or file), so a property edit shows at once. Body edits leave the fingerprint alone and cost nothing.
+    // While the properties panel (desktop) or sheet (phone) is open the redraw waits, so editing isn't cut off.
+    const sig = JSON.stringify([file?.path ?? "", fm?.toolbar ?? null, fm?.["toolbar-mode"] ?? null, fm?.type ?? null]);
+    // The desktop bar is a child of the leaf element itself (outside view.containerEl), the phone bar sits in the
+    // leaf's content; leaf.containerEl holds both. The old guard looked in view.containerEl, so on desktop it never
+    // matched and every metadata change redrew the bar from scratch.
+    const root = leaf.containerEl ?? leaf.view?.containerEl;
+    const existing = root?.querySelector(".toolbar-bar, .toolbar-bar--mobile");
+    if (existing) {
+      if (existing.__aeSig === sig) return;
+      const busy = root.querySelector(".toolbar-fm-popup.is-open, .toolbar-fm-sheet:not(.toolbar-cal-sheet--hidden)")
+        || root.querySelector(".toolbar-fm-popup, .toolbar-fm-sheet")?.contains(document.activeElement);
+      if (busy) { clearTimeout(this._tbStaleTimer); this._tbStaleTimer = setTimeout(() => this._injectAll(), 800); return; }
+      root.querySelectorAll(".toolbar-bar, .toolbar-bar--mobile").forEach(b => { try { (b.__aeTeardown ?? (() => b.remove()))(); } catch (e) { b.remove(); } });
+    }
 
     // Minimal dv-compatible shim for toolbar.js call signature
     const dv = this._makeDvShim(leaf, file, fm);
     const t = aeNow();
+    // A redraw of the same file (its bar just torn down above) is not an open: renderToolbar skips the panel restore.
+    // Same type too: a new note's first bar is drawn before its properties are read (type null), and that catch-up
+    // redraw should still restore the panel.
+    { const was = existing?.__aeSig !== undefined ? JSON.parse(existing.__aeSig) : null;
+      AETHER_RT._tbRedraw = !!was && was[0] === (file?.path ?? "") && was[3] === (fm?.type ?? null); }
     try { renderToolbar(dv, this.app); }
     catch(e) { console.error("[ÆL] toolbar inject failed:", e); }
+    finally { AETHER_RT._tbRedraw = false; }
+    const bar = root?.querySelector(".toolbar-bar, .toolbar-bar--mobile");
+    if (bar) bar.__aeSig = sig;
     if (!("toolbarFirstRender" in AETHER_RT.timings)) aeMark("toolbarFirstRender", aeNow() - t);
   }
 
@@ -19487,6 +20247,9 @@ function aeWallpaper(plugin) {
     off();
     layer = createDiv({ cls: "ae-wall", attr: { "aria-hidden": "true" } });
     layer.__sig = sig;
+    // The still picture sits behind the video, so a video that drops its frames (Android can blank it to black or
+    // grey after the app sleeps, b1u 2026-12-23) shows the picture instead of an empty wall.
+    if (cur.poster) layer.style.background = `center / cover no-repeat url("${url(cur.poster)}")`;
     if (cur.type === "web" && cur.web && !still) {
       layer.createEl("iframe", { attr: { src: url(cur.web), sandbox: "allow-scripts allow-same-origin", tabindex: "-1", title: "" } });
     } else if (cur.type === "video" && !still) {
@@ -19504,7 +20267,13 @@ function aeWallpaper(plugin) {
     document.body.prepend(layer);
     document.body.classList.add("ae-wall-on");
   };
-  const onVis = () => { if (!vid) return; if (document.hidden) vid.pause(); else vid.play().catch(() => {}); };
+  const onVis = () => {
+    if (!vid) return;
+    if (document.hidden) { vid.pause(); return; }
+    vid.play().catch(() => {});
+    // Back from the background with no frame to show (readyState < 2): load the video again.
+    setTimeout(() => { if (vid && !document.hidden && vid.readyState < 2 && cur) { if (blob) { URL.revokeObjectURL(blob); blob = null; } startVideo(vid, cur.file || (portrait() ? cur.portrait : cur.landscape), false); } }, 1200);
+  };
   // Turning the phone swaps to the cut that fits, from the same moment in the loop.
   const onResize = () => {
     if (!vid || !cur || cur.file || vid.dataset.p === String(portrait())) return;
@@ -19714,6 +20483,8 @@ class AetherLoaderSettingTab extends PluginSettingTab {
     toggle("tarotDraw", "Daily draw", "The Æther tarot: one card a day at the top of each daily note, in the accent colours. The same card all day on every device; drawn here, nothing is fetched.");
     row("Greeting name", "Used in Main's greeting. Blank uses your OS username.")
       .addText(t => t.setPlaceholder(ph("(OS username)")).setValue(S.userName).onChange(async v => { await set("userName", v, "splash"); }));
+    row("Assistant's name", "What Æther calls your assistant in its labels: the status line, Command, the access switch. Blank reads \"your assistant\".")
+      .addText(t => t.setPlaceholder("your assistant").setValue(S.assistantName || "").onChange(async v => { await set("assistantName", v.trim(), "splash"); }));
     row("OpenWeather API key", "Live weather for the chip, the sky and the greeting. Stored in data.json, which is git-ignored. A new key can take up to two hours to work.")
       .addText(t => { t.inputEl.type = "password"; t.setPlaceholder(ph("paste key")).setValue(S.openWeatherKey || "").onChange(async v => { await set("openWeatherKey", v.trim(), "none"); }); t.inputEl.addEventListener("blur", refreshMain); });
     dropdown("weatherUnits", "Weather units", "", [["imperial", "Fahrenheit"], ["metric", "Celsius"]], "none", (v) => v, refreshMain);
@@ -19803,7 +20574,7 @@ class AetherLoaderSettingTab extends PluginSettingTab {
           m.open(); }); });
     dropdown("weatherPreview", "Preview a weather condition", "Force one condition to see its effect and greeting. Auto uses the live weather.",
       [["auto", "Auto (live)"]].concat(AE_WX_PREVIEWS.map((k) => [k, k.replace("-", " ")])), "none", (v) => v, refreshMain);
-    toggle("mainHeartbeat", "Heartbeat strip", "14 days of b1u2th's activity beside yours, under Main's panels. Click it for Æther Command.", "none", refreshMain);
+    toggle("mainHeartbeat", "Heartbeat strip", `14 days of ${aeAgent("agents")} activity beside yours, under Main's panels. Click it for Æther Command.`, "none", refreshMain);
     toggle("meritsOn", "Merits", "Achievements earned from real records, with an activity view (System/Dashboard/Merits) and one line on Main.", "none", refreshMain);
     toggle("timeTrackOn", "Time in the vault", "Count minutes per day while Obsidian is in front and in use (idle after two minutes). Kept on this device only.");
 
@@ -19834,7 +20605,7 @@ class AetherLoaderSettingTab extends PluginSettingTab {
     toggle("toolbarEverywhere", "Toolbar on every note", "A note can opt out with 'toolbar: false' or the cssclass no-toolbar. Off: only notes that ask for one.", "none", () => P._injectAll());
     toggle("trayEnabled", "Toolbar tray", "Your pinned links on every toolbar (phone: top of the ☰ drawer). Edit by right-clicking or long-pressing a toolbar.");
     toggle("toolbarShowProps", "Properties chevron", "The properties popup (desktop) or sheet (phone).");
-    toggle("toolbarShowAccess", "Access switch", "The bot icon that sets who may read a note: local, cloud (b1u2th), shared, operator only.");
+    toggle("toolbarShowAccess", "Access switch", `The bot icon that sets who may read a note: local, cloud (${aeAgent("agent")}), shared, operator only.`);
     toggle("propsRemember", "Remember properties panel per note type", "A type whose panel you left open reopens it; the More fold stays as you left it.");
     row("Forget remembered panel states", { raw: aeT("set.propsState.count", { n: Object.keys(S.propsState || {}).length }) })
       .addButton(b => b.setButtonText(btn("Forget")).onClick(async () => { S.propsState = {}; await P.saveSettings("none"); this.display(); }));
@@ -19863,7 +20634,7 @@ class AetherLoaderSettingTab extends PluginSettingTab {
       slider("graphCortexStrength", "Cortex strength", "Percent strength of Cortex's shimmer.", [10, 100, 5], "none", gl);
       for (const [key, name, desc] of [["graphColorClaude", "Claude colour", "Six-digit hex. Default #D97757 (Anthropic coral)."],
         ["graphColorOpenai", "OpenAI colour", "Six-digit hex. Default #F2F2F4 (white)."],
-        ["graphColorCortex", "Cortex colour", "Six-digit hex. Blank uses the live accent. b1u2th is always the day and night accents orbiting each other."]]) {
+        ["graphColorCortex", "Cortex colour", `Six-digit hex. Blank uses the live accent. ${aeAgent("TheAgent")} is always the day and night accents orbiting each other.`]]) {
         row(name, desc, key).addText(t => t.setValue(S[key] || "").onChange(async v => { await set(key, v.trim(), "none"); gl(); }));
       }
       toggle("graphPlacer", "Place new notes", "Without Cortex, the Loader puts each new note on the graph's shape, under the hub it belongs with. Leave off where Cortex lays out the graph.", "none", () => { if (P.settings.graphPlacer) P.graphPlacerRun?.(); });

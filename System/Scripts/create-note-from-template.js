@@ -46,7 +46,8 @@
     // A person isn't an open item: it files straight to Notes/People (G-137). Mirrors global-loader main.js.
     // An organization likewise files to Notes/Organizations (2026-11-30).
     const destDirFinal = metaType === "person" ? "Notes/People"
-      : metaType === "organization" ? "Notes/Organizations" : `Inbox/${destName}`;
+      : metaType === "organization" ? "Notes/Organizations"
+      : metaType === "event" ? "Inbox/Capture" : `Inbox/${destName}`;   // events file with captures (2026-12-16)
     let destPath = `${destDirFinal}/${fileName}.md`;
 
     // Debug information for troubleshooting
