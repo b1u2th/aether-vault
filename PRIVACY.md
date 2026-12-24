@@ -24,8 +24,15 @@ Each of these sends an ordinary web request, so the service sees your IP address
 | *Refresh GeoIP database*, only when you press it | DB-IP (`download.db-ip.com`) | A download of their free file; no address of yours is sent |
 | Library notes, only when you click a link | Open Library, IMDb, TMDB, Goodreads | Whatever any link opens in your browser |
 | Updating, only when you accept an update | GitHub | Downloads of the new plugin and snippet files |
+| *Calendar sync*, off by default, every few minutes while Obsidian is open | Google Calendar (`www.googleapis.com`, `oauth2.googleapis.com`, `accounts.google.com`) or the CalDAV server you connect (iCloud, Fastmail, Nextcloud or another), and the address of each calendar link you add | Your user name and app password, and your dated notes as events (see *Calendar sync* below); from a link, nothing beyond the request |
 
 Nothing else is contacted. The example notes and their images, the tarot art, the fortunes and the map of the world ship inside the vault.
+
+## Calendar sync
+
+Off by default. If you connect a calendar in *Settings → Æther Loader → Calendar sync*, Æther sends notes that have a date to that calendar and reads its events back, directly between your device and your calendar provider. Notes not marked `cloud` or `shared` are sent as a plain busy block named "Æther", with no title or text, unless you choose *Every note's title*. Events that come in from a calendar become notes marked `access: local`, so Æther's cloud features leave them alone unless you change that. A calendar link is only read, never written to.
+
+**Google Calendar.** When you sign in with Google, Æther asks for one permission: to make its own calendar, named Æther, and to see and change only that calendar. It can't see your other calendars or anything else in your Google account. The sign-in is kept on that computer. Æther uses this access only to copy events between your notes and that calendar. It doesn't sell the data, share it with anyone, use it for ads, or give it to AI models for training, and no person reads it. You can remove the access at any time in your Google account under *Security → Third-party apps*, or with *Sign out* in Æther's settings. Æther's use of information received from Google APIs will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements. The server address, user name, app password, Google sign-in and links are kept in this device's app storage, not in the vault, so they don't sync to your other devices and aren't in a vault you share. Nothing passes through Æther's author or any other server.
 
 ## Your location
 
