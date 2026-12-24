@@ -8,6 +8,10 @@
     "Read"
   ],
   "updateCheck": true,
+  "calSyncOn": false,
+  "calSyncTitles": "private",
+  "calSyncRemind": 10,
+  "calSyncEvery": 5,
   "updateRepo": "b1u2th/aether-vault",
   "updateLastCheck": 0,
   "updateSkip": "",

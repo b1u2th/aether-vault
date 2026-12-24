@@ -73,6 +73,10 @@ const DEFAULT_SETTINGS = {
   checkinOn:        false,    // the optional daily check-in (mood, energy, sleep, the day; habits)
   checkinHabits:    ["Water", "Move", "Outside", "Read"],
   updateCheck:      true,     // daily check for a newer Æther release (only in a vault with a version)
+  calSyncOn:        false,    // G-157 calendar sync; the server, password and links stay on each device (aeCalLoad)
+  calSyncTitles:    "private", // "private": notes not marked cloud/shared go out as a busy block · "all"
+  calSyncRemind:    10,       // minutes before a timed event; all-day items remind at 9:00
+  calSyncEvery:     5,        // minutes between syncs while Obsidian is open
   updateRepo:       "b1u2th/aether-vault",
   updateLastCheck:  0,
   updateSkip:       "",
@@ -12158,6 +12162,16 @@ class AeLens {
 // the startup reveals the app"). One entry per release, newest first; it ships inside the Loader, so an update
 // brings its own notes. Keep it short: a few lines read at a glance, the full notes live on GitHub and itch.io.
 const AE_CHANGELOG = {
+  "0.1.6": {
+    lead: "Your notes' dates, in your phone's calendar.",
+    items: [
+      ["calendar-sync", "Calendar sync: Google Calendar in one click, or iCloud, Fastmail and Nextcloud. Off until you turn it on."],
+      ["calendar-check", "Your calendar app raises the reminders, even with Obsidian closed."],
+      ["map", "The tour's calendar page shows how."],
+      ["sun-medium", "The new tab's Today button opens today's note."],
+      ["scroll-text", "The startup list says plainly what loaded, updated or was added."],
+    ],
+  },
   "0.1.5": {
     lead: "Made for Obsidian 1.16, mostly on phones.",
     items: [
@@ -12191,10 +12205,18 @@ function aeBootSplash(plugin, { force = false, news = false } = {}) {
   const nPlugins = app.plugins?.enabledPlugins?.size ?? 0;
   // b1u 2026-12-23: the Æther release on its own line, each enabled plugin under "plugins", and "new" beside
   // anything whose version changed since the last start on this device (then "ok" from the next start on).
-  const PV_KEY = "ae-boot-plugin-versions";
+  // Per vault: desktop Obsidian shares one localStorage across every vault on the PC.
+  const PV_KEY = `ae-boot-plugin-versions:${app.appId}`;
   let seen = {}; try { seen = JSON.parse(localStorage.getItem(PV_KEY) || "{}"); } catch {}
   const firstRun = !Object.keys(seen).length, now2 = {};
-  const status = (id, v) => { now2[id] = v; return firstRun || seen[id] === v ? "ok" : "new"; };
+  // Plain words, read in a glance (b1u 2026-12-23): "loaded" when nothing changed, "updated from X" after an update,
+  // "added" for a plugin turned on since the last start on this device.
+  const status = (id, v) => {
+    now2[id] = v;
+    if (firstRun) return "loaded";
+    const was = seen[id];
+    return was == null ? "added" : was === v ? "loaded" : `updated from ${was}`;
+  };
   const plugs = [...(app.plugins?.enabledPlugins ?? [])].map((id) => app.plugins.manifests?.[id]).filter(Boolean)
     .sort((a, b) => a.name.localeCompare(b.name));
   const loaderSt = status("global-loader", plugin.manifest.version);
@@ -12202,16 +12224,16 @@ function aeBootSplash(plugin, { force = false, news = false } = {}) {
     [0.30 + 0.09 * (i + 1) / (arr.length + 1), "  " + (m.name.length > 15 ? m.name.slice(0, 14) + "…" : m.name), m.version, status(m.id, m.version)]);
   try { localStorage.setItem(PV_KEY, JSON.stringify({ ...seen, ...now2 })); } catch {}
   const rows = [
-    [0.06, "mounting vault", app.vault.getName(), ""],
+    [0.06, "opening vault", app.vault.getName(), ""],
     [0.12, "Æther", "…", ""],
     [0.18, "Æther Loader", plugin.manifest.version, loaderSt],
-    [0.29, "plugins", `${nPlugins} enabled`, "ok"],
+    [0.29, "plugins", `${nPlugins} on`, ""],
     ...plugRows,
     [0.40, "accent", mode, ""],
   ].map(([at, k, val, st]) => {
     const ln = log.createSpan({ cls: "ae-boot-ln" });
-    const v = ln.createSpan({ text: "> " + k.padEnd(18) + val + (st ? " " : "") });
-    if (st) ln.createSpan({ cls: st === "new" ? "ae-boot-new" : "ae-boot-ok", text: st });
+    const v = ln.createSpan({ text: "> " + k.padEnd(18) + (st ? String(val).padEnd(8) : val) });
+    if (st) ln.createSpan({ cls: st === "loaded" ? "ae-boot-ok" : "ae-boot-new", text: st });
     return { at, ln, v, k };
   });
   // The release version lives in .obsidian/aether-build.json (written by the release build); a working copy has none.
@@ -12222,19 +12244,20 @@ function aeBootSplash(plugin, { force = false, news = false } = {}) {
   // The changelog card: shown after an update (the updater writes "updated" into aether-build.json) to a release
   // this device hasn't seen, or on demand ("What's new"). A fresh vault and a working copy don't show it.
   let newsVer = null;
+  const NEWS_KEY = `${AE_NEWS_KEY}:${app.appId}`;   // per vault, like PV_KEY
   const latest = Object.keys(AE_CHANGELOG)[0];
   if (news) newsVer = latest;
   else app.vault.adapter.read(`${app.vault.configDir}/aether-build.json`).then((t) => {
     const b = JSON.parse(t), v = String(b.version || "");
-    let seenV = null; try { seenV = localStorage.getItem(AE_NEWS_KEY); } catch {}
+    let seenV = null; try { seenV = localStorage.getItem(NEWS_KEY); } catch {}
     if (b.updated && AE_CHANGELOG[v] && seenV !== v) newsVer = v;
-    else if (!seenV && AE_CHANGELOG[v]) { try { localStorage.setItem(AE_NEWS_KEY, v); } catch {} }
+    else if (!seenV && AE_CHANGELOG[v]) { try { localStorage.setItem(NEWS_KEY, v); } catch {} }
   }).catch(() => {});
   let newsShown = false;
   const showNews = () => {
     const c = AE_CHANGELOG[newsVer]; if (!c) return;
     newsShown = true;
-    try { localStorage.setItem(AE_NEWS_KEY, newsVer); } catch {}
+    if (!news) { try { localStorage.setItem(NEWS_KEY, newsVer); } catch {} }
     reveal.classList.add("has-news");
     const card = reveal.createDiv({ cls: "ae-boot-news" });
     const head = card.createDiv({ cls: "ae-boot-news-head" });
@@ -12347,7 +12370,9 @@ function aeNewTabInject(plugin) {
     const cmd = (id) => () => { app.workspace.setActiveLeaf(leaf, { focus: true }); app.commands.executeCommandById(id); };
     btn(aeT("newtab.capture"), "is-primary", () => open("capture"), null, AE_TYPE_ICONS.capture);
     btn(aeT("newtab.goto"), "", cmd("switcher:open"), "Ctrl O", "file-search");
-    btn(aeT("newtab.today"), "", cmd("daily-notes"), null, "calendar-days");
+    // Æther's own daily note (Notes/<year>/<month>/<weekday...>), as Main's Today tile opens it. Obsidian's core
+    // "daily-notes" command isn't configured in Æther vaults and made a bare YYYY-MM-DD.md at the root (12-23).
+    btn(aeT("newtab.today"), "", () => { app.workspace.setActiveLeaf(leaf, { focus: true }); aeMainOpenToday(app, false).catch(() => new Notice(aeT("main.tile.today.err"))); }, null, "calendar-days");
     // Home: another way back to Main (b1u 2026-12-23).
     btn(aeT("newtab.home"), "", async () => { const m = app.vault.getAbstractFileByPath("Main.md"); if (m) await leaf.openFile(m); }, null, "home");
     // Phones close tabs from Obsidian's own tab button, so Close only repeated it there.
@@ -19360,6 +19385,661 @@ class AeGraphLiving {
   }
 }
 
+// ── Calendar sync (G-157) ─────────────────────────────────────────────────
+// Dated notes (calendar: or due:, with start: and duration:) and a CalDAV calendar (iCloud, Fastmail, Nextcloud, any
+// CalDAV server), both ways, plus read-only calendar links (the secret iCal address Google, Outlook and most others
+// give). Ported from b1u's own gcal_sync.py (G-086) without the Google parts. Off until the user turns it on. The
+// server, password, links and sync cache live in this device's storage (aeCalLoad), never in the vault, so they don't
+// sync to other devices or ship inside a shared vault.
+// Rules kept from gcal_sync: a note's `id` keys its event (UID aether-<id>), so re-runs never duplicate; notes not
+// marked cloud or shared go out as a plain busy block; when both sides changed, the later edit wins; an event deleted
+// on the calendar archives its note (never deletes it); events made on the calendar become notes in Notes/Calendar.
+// Recurring events, and everything from a link, come in one way: one note per occurrence, never written back.
+const AE_CAL = { dir: "Notes/Calendar/", skip: [".obsidian/", ".trash/"], back: 30, ahead: 365, repeatAhead: 90,
+  log: "System/Imports/Calendar sync log.md", busy: "Æther", prodid: "-//Aether//Calendar sync//EN" };
+const AE_CAL_PRESETS = [["google", "Google Calendar", ""], ["icloud", "iCloud", "https://caldav.icloud.com/"], ["fastmail", "Fastmail", "https://caldav.fastmail.com/dav/"],
+  ["nextcloud", "Nextcloud", "https://YOUR-SERVER/remote.php/dav/"], ["other", "Other CalDAV server", ""]];
+const AE_DAV = "DAV:", AE_CALDAV = "urn:ietf:params:xml:ns:caldav";
+const aeCalPad = (n) => String(n).padStart(2, "0");
+const aeCalDay = (d) => `${d.getFullYear()}-${aeCalPad(d.getMonth() + 1)}-${aeCalPad(d.getDate())}`;
+const aeCalHM = (d) => `${aeCalPad(d.getHours())}:${aeCalPad(d.getMinutes())}`;
+const aeCalUtc = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+const aeCalShift = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return aeCalDay(d); };
+
+// This device's calendar settings and sync cache (per vault: desktop localStorage is shared by every vault).
+const aeCalKey = (app) => `ae-calsync:${app.appId}`;
+function aeCalLoad(app) { try { return JSON.parse(localStorage.getItem(aeCalKey(app)) || "{}") || {}; } catch (e) { return {}; } }
+function aeCalPatch(app, changes) {
+  const v = Object.assign(aeCalLoad(app), changes);
+  try { localStorage.setItem(aeCalKey(app), JSON.stringify(v)); } catch (e) { console.error("[ÆL] calendar settings could not be saved:", e); }
+  return v;
+}
+
+// ── iCalendar text ──
+function aeIcsUnfold(text) { return String(text || "").replace(/\r\n?/g, "\n").replace(/\n[ \t]/g, "").split("\n"); }
+function aeIcsProp(line) {
+  let i = 0, q = false;
+  for (; i < line.length; i++) { const c = line[i]; if (c === '"') q = !q; else if (c === ":" && !q) break; }
+  const parts = line.slice(0, i).split(";"), params = {};
+  const name = (parts.shift() || "").toUpperCase();
+  for (const p of parts) { const j = p.indexOf("="); if (j > 0) params[p.slice(0, j).toUpperCase()] = p.slice(j + 1).replace(/^"|"$/g, ""); }
+  return { name, params, value: line.slice(i + 1) };
+}
+const aeIcsText = (v) => String(v || "").replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1").trim();
+const aeIcsEsc = (s) => String(s).replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/([,;])/g, "\\$1");
+function aeIcsFold(line) {
+  const out = []; let s = line;
+  while (s.length > 74) {
+    let cut = 74; const c = s.charCodeAt(cut); if (c >= 0xdc00 && c <= 0xdfff) cut--;   // never split a surrogate pair
+    out.push(s.slice(0, cut)); s = " " + s.slice(cut);
+  }
+  out.push(s);
+  return out.join("\r\n");
+}
+// Top-level VEVENTs: their own properties (not their alarms'), with EXDATEs gathered.
+function aeIcsEvents(text) {
+  const out = []; let ev = null, depth = 0;
+  for (const line of aeIcsUnfold(text)) {
+    if (!line.trim()) continue;
+    const p = aeIcsProp(line), v = p.value.trim().toUpperCase();
+    if (p.name === "BEGIN") { if (v === "VEVENT" && !ev) { ev = { props: {}, exdate: [] }; depth = 0; } else if (ev) depth++; continue; }
+    if (p.name === "END") { if (!ev) continue; if (v === "VEVENT" && !depth) { out.push(ev); ev = null; } else depth--; continue; }
+    if (!ev || depth) continue;
+    if (p.name === "EXDATE") { for (const x of p.value.split(",")) ev.exdate.push(x.trim().slice(0, 8)); continue; }
+    if (!ev.props[p.name]) ev.props[p.name] = p;
+  }
+  return out;
+}
+function aeIcsTime(p) {
+  const m = p && String(p.value).match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?/);
+  if (!m) return null;
+  const t = { y: +m[1], mo: +m[2], d: +m[3] };
+  if (!m[4] || (p.params && p.params.VALUE === "DATE")) return { ...t, allDay: true };
+  return { ...t, allDay: false, h: +m[4], mi: +m[5], s: +(m[6] || 0), utc: !!m[7], tz: (p.params && p.params.TZID) || null };
+}
+// A wall-clock time in its zone, as a Date. Floating times and zones this device doesn't know read as local time.
+function aeTzDate(t) {
+  if (t.utc) return new Date(Date.UTC(t.y, t.mo - 1, t.d, t.h || 0, t.mi || 0, t.s || 0));
+  const local = new Date(t.y, t.mo - 1, t.d, t.h || 0, t.mi || 0, t.s || 0);
+  if (!t.tz) return local;
+  try {
+    const f = new Intl.DateTimeFormat("en-US", { timeZone: t.tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const off = (ms) => { const o = {}; for (const x of f.formatToParts(new Date(ms))) o[x.type] = x.value; return Date.UTC(+o.year, +o.month - 1, +o.day, +o.hour % 24, +o.minute, +o.second) - ms; };
+    const wall = Date.UTC(t.y, t.mo - 1, t.d, t.h || 0, t.mi || 0, t.s || 0);
+    let ms = wall - off(wall); ms = wall - off(ms);
+    return new Date(ms);
+  } catch (e) { return local; }
+}
+function aeIcsDur(v) {
+  const m = String(v || "").match(/^[+]?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/);
+  return m ? (+(m[1] || 0)) * 10080 + (+(m[2] || 0)) * 1440 + (+(m[3] || 0)) * 60 + (+(m[4] || 0)) : null;
+}
+// One occurrence in note terms (day, start, duration in this device's time). ymd moves it to another date (YYYYMMDD).
+function aeIcsOcc(v, ymd) {
+  const st = aeIcsTime(v.props.DTSTART);
+  if (!st) return null;
+  const t = ymd ? { ...st, y: +ymd.slice(0, 4), mo: +ymd.slice(4, 6), d: +ymd.slice(6, 8) } : st;
+  const mod = aeIcsTime(v.props["LAST-MODIFIED"] || v.props.DTSTAMP);
+  const base = { summary: aeIcsText(v.props.SUMMARY && v.props.SUMMARY.value), desc: aeIcsText(v.props.DESCRIPTION && v.props.DESCRIPTION.value),
+    modified: mod ? aeTzDate(mod).getTime() : 0 };
+  if (st.allDay) return { ...base, day: `${t.y}-${aeCalPad(t.mo)}-${aeCalPad(t.d)}`, start: null, duration: null };
+  let dur = null;
+  const en = aeIcsTime(v.props.DTEND);
+  if (en && !en.allDay) dur = Math.round((aeTzDate(en) - aeTzDate(st)) / 60000);
+  else if (v.props.DURATION) dur = aeIcsDur(v.props.DURATION.value);
+  const a = aeTzDate(t);
+  return { ...base, day: aeCalDay(a), start: aeCalHM(a), duration: dur > 0 ? dur : 30 };
+}
+// The dates (YYYYMMDD, in the event's own calendar) an RRULE gives from DTSTART to hi, at or after lo.
+// Covers what calendars write in practice: DAILY, WEEKLY (BYDAY), MONTHLY and YEARLY (BYDAY with ordinals such as
+// 2TU or -1FR, BYMONTHDAY, BYMONTH), INTERVAL, COUNT, UNTIL and EXDATE.
+function aeRruleDays(st, rule, lo, hi, ex) {
+  const R = {};
+  for (const kv of String(rule).split(";")) { const [k, v] = kv.split("="); if (k) R[k.toUpperCase()] = v || ""; }
+  const W = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"], DAY = 86400000;
+  const iv = Math.max(1, +R.INTERVAL || 1), count = R.COUNT ? +R.COUNT : Infinity, until = R.UNTIL ? R.UNTIL.slice(0, 8) : null;
+  const byday = (R.BYDAY ? R.BYDAY.split(",") : []).map((x) => { const m = x.match(/^([+-]?\d+)?([A-Z]{2})$/); return m ? { n: m[1] ? +m[1] : 0, wd: W.indexOf(m[2]) } : null; }).filter(Boolean);
+  const bymd = R.BYMONTHDAY ? R.BYMONTHDAY.split(",").map(Number) : [];
+  const bymo = R.BYMONTH ? R.BYMONTH.split(",").map(Number) : [];
+  const ms0 = Date.UTC(st.y, st.mo - 1, st.d), wd0 = new Date(ms0).getUTCDay();
+  const toMs = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
+  const loMs = toMs(lo), end = Math.min(toMs(hi), ms0 + 40 * 366 * DAY);
+  const dim = (y, mo) => new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  const nth = (b, y, mo, d, wd) => b.wd === wd && (!b.n || (b.n > 0 ? Math.ceil(d / 7) === b.n : Math.ceil((dim(y, mo) - d + 1) / 7) === -b.n));
+  const mday = (y, mo, d) => bymd.some((x) => x === d || (x < 0 && d === dim(y, mo) + x + 1));
+  const out = [];
+  let n = 0;
+  for (let ms = ms0; ms <= end && n < count; ms += DAY) {
+    const dt = new Date(ms), y = dt.getUTCFullYear(), mo = dt.getUTCMonth() + 1, d = dt.getUTCDate(), wd = dt.getUTCDay();
+    const ymd = `${y}${aeCalPad(mo)}${aeCalPad(d)}`;
+    if (until && ymd > until) break;
+    const days = Math.round((ms - ms0) / DAY);
+    let ok = false;
+    if (R.FREQ === "DAILY") ok = days % iv === 0 && (!bymo.length || bymo.includes(mo)) && (!byday.length || byday.some((b) => b.wd === wd));
+    else if (R.FREQ === "WEEKLY") ok = Math.floor((days + (wd0 + 6) % 7) / 7) % iv === 0 && (byday.length ? byday.some((b) => b.wd === wd) : wd === wd0);
+    else if (R.FREQ === "MONTHLY") ok = ((y - st.y) * 12 + mo - st.mo) % iv === 0
+      && (byday.length ? byday.some((b) => nth(b, y, mo, d, wd)) : bymd.length ? mday(y, mo, d) : d === st.d);
+    else if (R.FREQ === "YEARLY") ok = (y - st.y) % iv === 0 && (bymo.length ? bymo.includes(mo) : mo === st.mo)
+      && (byday.length ? byday.some((b) => nth(b, y, mo, d, wd)) : bymd.length ? mday(y, mo, d) : d === st.d);
+    if (!ok) continue;
+    n++;
+    if (!ex.has(ymd) && ms >= loMs) out.push(ymd);
+  }
+  return out;
+}
+// Every occurrence of one event (its VEVENTs sharing a UID) between lo and hi, keyed for notes: the UID for a single
+// event, UID/YYYYMMDD for each occurrence of a repeating one. Repeats only run repeatAhead days ahead.
+function aeIcsInstances(vevents, lo, hi, hiRepeat) {
+  const master = vevents.find((v) => !v.props["RECURRENCE-ID"]);
+  const moved = new Map();
+  for (const v of vevents) if (v.props["RECURRENCE-ID"]) moved.set(v.props["RECURRENCE-ID"].value.trim().slice(0, 8), v);
+  const uid = ((master || vevents[0]).props.UID || {}).value || "";
+  const out = [];
+  const add = (v, key, ymd, until) => {
+    if (/^CANCELLED$/i.test(((v.props.STATUS || {}).value || "").trim())) return;
+    const o = aeIcsOcc(v, ymd);
+    if (o && o.day >= lo && o.day <= until) out.push({ ...o, key, repeat: key !== uid });
+  };
+  if (master && master.props.RRULE) {
+    const st = aeIcsTime(master.props.DTSTART);
+    if (!st) return out;
+    const before = new Date(lo); before.setDate(before.getDate() - 2);   // a late-evening repeat can land on lo locally
+    for (const ymd of aeRruleDays(st, master.props.RRULE.value, aeCalDay(before), hiRepeat, new Set(master.exdate))) {
+      if (moved.has(ymd)) { add(moved.get(ymd), `${uid}/${ymd}`, null, hiRepeat); moved.delete(ymd); }
+      else add(master, `${uid}/${ymd}`, ymd, hiRepeat);
+    }
+    for (const [ymd, v] of moved) add(v, `${uid}/${ymd}`, null, hiRepeat);
+  } else if (master) add(master, uid, null, hi);
+  else for (const [ymd, v] of moved) add(v, `${uid}/${ymd}`, null, hiRepeat);
+  return out;
+}
+function aeCalTimes(s) {
+  if (s.start) {
+    const a = new Date(`${s.day}T${s.start}:00`), b = new Date(a.getTime() + (s.duration || 30) * 60000);
+    return [`DTSTART:${aeCalUtc(a)}`, `DTEND:${aeCalUtc(b)}`];
+  }
+  const n = new Date(`${s.day}T00:00:00`); n.setDate(n.getDate() + 1);
+  return [`DTSTART;VALUE=DATE:${s.day.replace(/-/g, "")}`, `DTEND;VALUE=DATE:${aeCalDay(n).replace(/-/g, "")}`];
+}
+function aeCalBuildIcs(uid, ev, remind) {
+  const now = aeCalUtc(new Date());
+  const L = ["BEGIN:VCALENDAR", "VERSION:2.0", `PRODID:${AE_CAL.prodid}`, "BEGIN:VEVENT", `UID:${uid}`, `DTSTAMP:${now}`, `LAST-MODIFIED:${now}`,
+    ...aeCalTimes(ev.sched), `SUMMARY:${aeIcsEsc(ev.summary)}`];
+  if (ev.link) L.push(`DESCRIPTION:${aeIcsEsc(ev.link)}`);
+  // The reminder the calendar app raises; an all-day item reminds at 9:00 on its day.
+  if (remind > 0) L.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${aeIcsEsc(ev.summary)}`, ev.sched.start ? `TRIGGER:-PT${remind}M` : "TRIGGER:PT9H", "END:VALARM");
+  L.push("END:VEVENT", "END:VCALENDAR");
+  return L.map(aeIcsFold).join("\r\n") + "\r\n";
+}
+// An event someone made on the calendar: change only its times, keep the rest (their notes, alarms, guests).
+function aeCalPatchIcs(raw, sched) {
+  const now = aeCalUtc(new Date()), out = [];
+  let inEv = false, depth = 0, done = false;
+  for (const line of aeIcsUnfold(raw)) {
+    if (!line.trim()) continue;
+    const p = aeIcsProp(line), v = p.value.trim().toUpperCase();
+    if (!done && !inEv && p.name === "BEGIN" && v === "VEVENT") { inEv = true; out.push(line); continue; }
+    if (inEv) {
+      if (p.name === "BEGIN") depth++;
+      else if (p.name === "END" && depth) depth--;
+      else if (p.name === "END" && v === "VEVENT") { out.push(...aeCalTimes(sched), `DTSTAMP:${now}`, `LAST-MODIFIED:${now}`, line); inEv = false; done = true; continue; }
+      if (!depth && ["DTSTART", "DTEND", "DURATION", "DTSTAMP", "LAST-MODIFIED"].includes(p.name)) continue;
+    }
+    out.push(line);
+  }
+  return out.map(aeIcsFold).join("\r\n") + "\r\n";
+}
+
+// ── CalDAV ──
+async function aeCalHttp(acct, method, url, body, headers = {}) {
+  const h = { Authorization: "Basic " + btoa(unescape(encodeURIComponent(`${acct.user || ""}:${acct.pass || ""}`))), ...headers };
+  if (body != null && !h["Content-Type"]) h["Content-Type"] = "application/xml; charset=utf-8";
+  const r = await require("obsidian").requestUrl({ url, method, headers: h, body: body == null ? undefined : body, throw: false });
+  let text = ""; try { text = r.text || ""; } catch (e) { /* no body */ }
+  const hd = r.headers || {};
+  return { status: r.status, text, etag: hd.etag || hd.ETag || hd.Etag || "" };
+}
+function aeDavResponses(xml) {
+  const doc = new DOMParser().parseFromString(xml || "<x/>", "application/xml");
+  return [...doc.getElementsByTagNameNS(AE_DAV, "response")].map((r) => {
+    const ok = [...r.getElementsByTagNameNS(AE_DAV, "propstat")]
+      .filter((ps) => / 200 /.test(` ${((ps.getElementsByTagNameNS(AE_DAV, "status")[0] || {}).textContent || "200").trim()} `));
+    const prop = (ns, name) => { for (const ps of ok) { const el = ps.getElementsByTagNameNS(ns, name)[0]; if (el) return el; } return null; };
+    const href = (el) => (el && el.getElementsByTagNameNS(AE_DAV, "href")[0] || {}).textContent;
+    return { href: ((r.getElementsByTagNameNS(AE_DAV, "href")[0] || {}).textContent || "").trim(), prop, propHref: (ns, name) => (href(prop(ns, name)) || "").trim() };
+  });
+}
+const aeDavFind = (props) => `<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="${AE_CALDAV}"><d:prop>${props}</d:prop></d:propfind>`;
+function aeDavStatus(r, what) {
+  if (r.status === 401 || r.status === 403) throw new Error("the server refused the user name or password (use an app password)");
+  if (r.status !== 207) throw new Error(`${what}: the server answered ${r.status || "nothing"}; check the address`);
+}
+// The calendars an account can hold events in: the address may be the server, the user's principal or a calendar.
+async function aeCalDiscover(acct) {
+  const abs = (href, from) => new URL(href, from).href;
+  let r = await aeCalHttp(acct, "PROPFIND", acct.url, aeDavFind("<d:current-user-principal/><c:calendar-home-set/>"), { Depth: "0" });
+  aeDavStatus(r, "finding your account");
+  const [me] = aeDavResponses(r.text);
+  let home = me && me.propHref(AE_CALDAV, "calendar-home-set");
+  const principal = me && me.propHref(AE_DAV, "current-user-principal");
+  if (!home && principal) {
+    r = await aeCalHttp(acct, "PROPFIND", abs(principal, acct.url), aeDavFind("<c:calendar-home-set/>"), { Depth: "0" });
+    aeDavStatus(r, "finding your calendars");
+    const [p] = aeDavResponses(r.text);
+    home = p && p.propHref(AE_CALDAV, "calendar-home-set");
+    if (home) home = abs(home, abs(principal, acct.url));
+  } else if (home) home = abs(home, acct.url);
+  home = home || acct.url;
+  r = await aeCalHttp(acct, "PROPFIND", home, aeDavFind("<d:resourcetype/><d:displayname/><c:supported-calendar-component-set/>"), { Depth: "1" });
+  aeDavStatus(r, "listing your calendars");
+  const cals = [];
+  for (const x of aeDavResponses(r.text)) {
+    const rt = x.prop(AE_DAV, "resourcetype");
+    if (!rt || !rt.getElementsByTagNameNS(AE_CALDAV, "calendar").length) continue;
+    const comps = x.prop(AE_CALDAV, "supported-calendar-component-set");
+    if (comps && ![...comps.getElementsByTagNameNS(AE_CALDAV, "comp")].some((c) => c.getAttribute("name") === "VEVENT")) continue;
+    const url = abs(x.href, home);
+    const name = ((x.prop(AE_DAV, "displayname") || {}).textContent || "").trim() || decodeURIComponent(url.replace(/\/$/, "").split("/").pop());
+    cals.push({ url: url.endsWith("/") ? url : url + "/", name });
+  }
+  return { home: home.endsWith("/") ? home : home + "/", cals };
+}
+async function aeCalMakeCalendar(acct, home) {
+  const url = new URL(`aether-${Math.random().toString(36).slice(2, 8)}/`, home).href;
+  const body = `<?xml version="1.0" encoding="utf-8"?><c:mkcalendar xmlns:d="DAV:" xmlns:c="${AE_CALDAV}"><d:set><d:prop><d:displayname>Æther</d:displayname>`
+    + `<c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set></d:prop></d:set></c:mkcalendar>`;
+  const r = await aeCalHttp(acct, "MKCALENDAR", url, body);
+  if (r.status !== 201) throw new Error(`the server wouldn't make a calendar (${r.status}); make one in your calendar app and pick it here`);
+  return { url, name: "Æther" };
+}
+async function aeCalFetch(acct, calUrl, lo, hi) {
+  const t = (day) => day.replace(/-/g, "") + "T000000Z";
+  const body = `<?xml version="1.0" encoding="utf-8"?><c:calendar-query xmlns:d="DAV:" xmlns:c="${AE_CALDAV}"><d:prop><d:getetag/><c:calendar-data/></d:prop>`
+    + `<c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${t(lo)}" end="${t(hi)}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`;
+  const r = await aeCalHttp(acct, "REPORT", calUrl, body, { Depth: "1" });
+  aeDavStatus(r, "reading the calendar");
+  return aeDavResponses(r.text).map((x) => ({ href: new URL(x.href, calUrl).href, etag: ((x.prop(AE_DAV, "getetag") || {}).textContent || "").trim(),
+    ics: (x.prop(AE_CALDAV, "calendar-data") || {}).textContent || "" })).filter((x) => x.ics);
+}
+
+// ── Notes ──
+function aeCalNoteSched(fm) {
+  const key = ["calendar", "due"].find((k) => fm[k] != null && fm[k] !== "");
+  if (!key) return null;
+  const raw = Array.isArray(fm[key]) ? fm[key][0] : fm[key];
+  const m = String(raw instanceof Date ? aeCalDay(raw) : raw).match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (!m) return null;
+  const t = calItemTime(fm, raw);
+  const start = t.start != null ? `${aeCalPad(Math.floor(t.start / 60) % 24)}:${aeCalPad(t.start % 60)}` : null;
+  return { key, day: `${m[1]}-${aeCalPad(+m[2])}-${aeCalPad(+m[3])}`, start, duration: start ? (t.duration || 30) : null };
+}
+const aeCalSame = (a, b) => a.day === b.day && (a.start || null) === (b.start || null) && (!a.start || (a.duration || 30) === (b.duration || 30));
+function aeCalNotes(app) {
+  const byId = new Map(), byUid = new Map();
+  let noId = 0;
+  for (const f of app.vault.getMarkdownFiles()) {
+    if (AE_CAL.skip.some((p) => f.path.startsWith(p))) continue;
+    const fm = (app.metadataCache.getFileCache(f) || {}).frontmatter;
+    if (!fm) continue;
+    const n = { file: f, fm, id: fm.id != null && fm.id !== "" ? String(fm.id) : null, uid: fm["calendar-uid"] ? String(fm["calendar-uid"]) : null,
+      sched: aeCalNoteSched(fm), mtime: f.stat.mtime, archived: f.path.startsWith("System/") || /^archived$/i.test(String(fm.status || "")) };
+    if (n.uid) byUid.set(n.uid, n);
+    if (n.id) byId.set(n.id, n); else if (n.sched && !n.archived) noId++;
+  }
+  return { byId, byUid, noId };
+}
+function aeCalEventFor(app, n, S) {
+  const fm = n.fm, title = String(fm.title || n.file.basename);
+  const open = S.calSyncTitles === "all" || ["cloud", "shared"].includes(String(fm.access || "").toLowerCase());
+  return { sched: n.sched, summary: open ? title + (/^done$/i.test(String(fm.status || "")) ? " ✓" : "") : AE_CAL.busy,
+    link: open ? `obsidian://open?vault=${encodeURIComponent(app.vault.getName())}&file=${encodeURIComponent(n.file.path.replace(/\.md$/, ""))}` : "" };
+}
+async function aeCalSetNoteSched(app, n, s) {
+  await app.fileManager.processFrontMatter(n.file, (fm) => {
+    fm[n.sched ? n.sched.key : "calendar"] = s.day;
+    if (s.start) { fm.start = s.start; fm.duration = s.duration || 30; } else { delete fm.start; delete fm.duration; }
+  });
+  n.sched = { key: n.sched ? n.sched.key : "calendar", day: s.day, start: s.start || null, duration: s.start ? (s.duration || 30) : null };
+}
+async function aeCalNewNote(app, occ, meta) {
+  const title = occ.summary.replace(/[\\/:*?"<>|#^[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 120) || "Untitled event";
+  const folder = `${AE_CAL.dir}${occ.day.slice(0, 4)}`;
+  if (!app.vault.getAbstractFileByPath(folder)) { try { await app.vault.createFolder(folder); } catch (e) { /* made meanwhile */ } }
+  let path = `${folder}/${title}.md`;
+  if (app.vault.getAbstractFileByPath(path)) path = `${folder}/${title} ${occ.day}.md`;
+  for (let i = 2; app.vault.getAbstractFileByPath(path); i++) path = `${folder}/${title} ${occ.day} (${i}).md`;
+  const id = `${aeCalDay(new Date()).replace(/-/g, "")}-${Math.random().toString(16).slice(2, 8)}`;
+  const q = JSON.stringify;
+  const fm = ["---", `title: ${q(title)}`, `date: ${aeCalDay(new Date())}`, "type: capture", `status: ${occ.day < aeCalDay(new Date()) ? "done" : "queued"}`,
+    // Local, not cloud: other people's events and Google data shouldn't reach cloud AI unless the user chooses
+    // (Google API Services User Data Policy, Limited Use; b1u 2026-12-24).
+    "access: local", `id: ${id}`, `calendar: ${occ.day}`];
+  if (occ.start) fm.push(`start: "${occ.start}"`, `duration: ${occ.duration || 30}`);
+  fm.push(`calendar-uid: ${q(occ.key)}`, `origin: ${meta.origin}`, `calendar-source: ${q(meta.source)}`, "---", "");
+  const file = await app.vault.create(path, fm.join("\n") + (occ.desc ? `\n${occ.desc}\n` : ""));
+  return { file, fm: { title, status: "queued", calendar: occ.day, "calendar-uid": occ.key, origin: meta.origin, "calendar-source": meta.source },
+    id, uid: occ.key, sched: { key: "calendar", day: occ.day, start: occ.start, duration: occ.start ? occ.duration : null }, mtime: Date.now(), archived: false };
+}
+async function aeCalArchive(app, n) {
+  await app.fileManager.processFrontMatter(n.file, (fm) => { fm.status = "archived"; });
+  n.archived = true;
+}
+// One-way: occurrences become notes and follow moves; an upcoming one that vanished from its source is archived.
+async function aeCalImport(app, N, occs, meta, today, changes) {
+  const keys = new Set();
+  for (const o of occs) {
+    keys.add(o.key);
+    const n = N.byUid.get(o.key);
+    if (!n) {
+      const made = await aeCalNewNote(app, o, meta);
+      N.byUid.set(made.uid, made); N.byId.set(made.id, made);
+      changes.push(`from ${meta.source}: ${made.file.path}`);
+    } else if (n.sched && !aeCalSame(n.sched, o)) {
+      await aeCalSetNoteSched(app, n, o);
+      changes.push(`moved in ${meta.source}: ${n.file.path}`);
+    }
+  }
+  if (!occs.length) return;   // an empty answer archives nothing: more likely a hiccup than a cleared calendar
+  for (const n of N.byUid.values()) {
+    if (n.archived || keys.has(n.uid) || String(n.fm.origin) !== meta.origin || String(n.fm["calendar-source"]) !== meta.source) continue;
+    if (meta.origin === "caldav" && !n.uid.includes("/")) continue;   // two-way notes are handled by the CalDAV pass
+    if (!n.sched || n.sched.day < today) continue;
+    await aeCalArchive(app, n);
+    changes.push(`removed from ${meta.source}: ${n.file.path}`);
+  }
+}
+
+// ── The sync ──
+// One engine, any calendar: a store lists events (two-way items, plus repeating occurrences that only come in) and
+// creates, updates and removes them. CalDAV (aeCalDavStore) and Google Calendar (aeGcalStore) are the two stores.
+async function aeCalSyncStore(app, S, st, N, win, changes, store) {
+  const source = store.name;
+  const cache = Object.assign({}, st.cache || {});
+  const remind = +S.calSyncRemind || 0;
+  const items = await store.list(win);
+  if (!items.length && Object.keys(cache).length > 3) throw new Error("the calendar came back empty, so nothing was changed; try again later");
+  const seen = new Set(), repeats = [];
+  const hashOf = (n, ev) => JSON.stringify([n.sched.day, n.sched.start, n.sched.duration, ev ? ev.summary : ""]);
+  for (const it of items) {
+    if (it.repeats) { repeats.push(...it.repeats); continue; }
+    const { uid, occ } = it;
+    if (!uid || !occ) continue;
+    seen.add(uid);
+    const own = uid.startsWith("aether-");
+    const n = own ? N.byId.get(uid.slice(7)) : N.byUid.get(uid);
+    if (!n || !n.sched) {
+      if (own) {   // its note is gone or lost its date (or hasn't reached this device yet: then leave it)
+        if (cache[uid] || (n && !n.sched)) { await store.remove(it); delete cache[uid]; changes.push(`removed from ${source}: ${n ? n.file.path : uid}`); }
+      } else if (!n) {
+        const made = await aeCalNewNote(app, { ...occ, key: uid }, { origin: store.origin, source });
+        N.byUid.set(uid, made); N.byId.set(made.id, made);
+        cache[uid] = { etag: it.etag, nh: hashOf(made, null) };
+        changes.push(`from ${source}: ${made.file.path}`);
+      }
+      continue;
+    }
+    if (n.archived) continue;
+    const ev = own ? aeCalEventFor(app, n, S) : null;
+    const nh = hashOf(n, ev), c = cache[uid];
+    if (aeCalSame(n.sched, occ) && (!own || occ.summary === ev.summary)) { cache[uid] = { etag: it.etag, nh }; continue; }
+    const noteMoved = !c || c.nh !== nh, eventMoved = !c || c.etag !== it.etag;
+    if (eventMoved && (!noteMoved || occ.modified > n.mtime) && !aeCalSame(n.sched, occ)) {
+      await aeCalSetNoteSched(app, n, occ);
+      cache[uid] = { etag: it.etag, nh: hashOf(n, own ? aeCalEventFor(app, n, S) : null) };
+      changes.push(`moved on ${source}: ${n.file.path}`);
+      continue;
+    }
+    const w = await store.update(it, ev, n.sched, remind);
+    if (w) { cache[uid] = { etag: w.etag, nh }; changes.push(`updated on ${source}: ${n.file.path}`); }   // null: changed meanwhile; next run
+  }
+  await aeCalImport(app, N, repeats, { origin: store.origin, source }, win.today, changes);
+  // Notes with no event yet get one; a two-way note whose event vanished from the calendar is archived.
+  for (const n of [...N.byId.values()]) {
+    if (!n.sched || n.archived || n.sched.day < win.lo || n.sched.day > win.hi) continue;
+    if (n.uid && (n.uid.includes("/") || String(n.fm.origin) !== store.origin || String(n.fm["calendar-source"]) !== source)) continue;
+    const uid = n.uid || `aether-${n.id}`;
+    if (seen.has(uid)) continue;
+    if (cache[uid] || n.uid) {
+      if (!cache[uid]) continue;   // made on another device's run; its event will show up
+      await aeCalArchive(app, n); delete cache[uid];
+      changes.push(`archived (deleted on ${source}): ${n.file.path}`);
+      continue;
+    }
+    const ev = aeCalEventFor(app, n, S);
+    const w = await store.create(uid, ev, n.sched, remind);
+    if (w) { cache[uid] = { etag: w.etag, nh: hashOf(n, ev) }; changes.push(`added to ${source}: ${n.file.path}`); }
+  }
+  st.cache = cache;
+}
+function aeCalDavStore(st) {
+  const acct = { url: st.url, user: st.user, pass: st.pass };
+  const calUrl = st.calUrl.endsWith("/") ? st.calUrl : st.calUrl + "/";
+  const ics = { "Content-Type": "text/calendar; charset=utf-8" };
+  return {
+    name: st.calName || "Calendar", origin: "caldav",
+    async list(win) {
+      const out = [];
+      for (const r of await aeCalFetch(acct, calUrl, win.lo, win.hi)) {
+        const vevents = aeIcsEvents(r.ics);
+        if (!vevents.length) continue;
+        const master = vevents.find((v) => !v.props["RECURRENCE-ID"]) || vevents[0];
+        const uid = (master.props.UID || {}).value;
+        if (!uid) continue;
+        if (master.props.RRULE || vevents.length > 1) out.push({ repeats: aeIcsInstances(vevents, win.lo, win.hi, win.hiRepeat) });
+        else out.push({ ref: r.href, etag: r.etag, uid, occ: aeIcsOcc(master, null), raw: r.ics });
+      }
+      return out;
+    },
+    async create(uid, ev, sched, remind) {
+      const w = await aeCalHttp(acct, "PUT", `${calUrl}${encodeURIComponent(uid)}.ics`, aeCalBuildIcs(uid, ev, remind), { ...ics, "If-None-Match": "*" });
+      if (w.status === 412) return null;   // already there (another device made it)
+      if (w.status < 200 || w.status > 299) throw new Error(`adding an event failed (${w.status})`);
+      return { etag: w.etag };
+    },
+    async update(it, ev, sched, remind) {
+      const body = ev ? aeCalBuildIcs(it.uid, ev, remind) : aeCalPatchIcs(it.raw, sched);
+      const w = await aeCalHttp(acct, "PUT", it.ref, body, { ...ics, ...(it.etag ? { "If-Match": it.etag } : {}) });
+      if (w.status === 412) return null;
+      if (w.status < 200 || w.status > 299) throw new Error(`updating an event failed (${w.status})`);
+      return { etag: w.etag };
+    },
+    async remove(it) { await aeCalHttp(acct, "DELETE", it.ref); },
+  };
+}
+
+// ── Google Calendar ──
+// Permission is calendar.app.created: Æther sees and changes only calendars it made itself (its "Æther" calendar),
+// nothing else in the account. Sign-in happens on a computer (a browser window that returns to Obsidian); the phone
+// needs none, since Google puts the events in the phone's own calendar app. The sign-in stays on that computer.
+// The app's id: an installed app's "secret" isn't confidential (Google's own guidance), so it can ship in the plugin.
+// Æther's own Google app (project "Aether", Desktop client, scope non-sensitive: no review; b1u 2026-12-24).
+const AE_GCAL_CLIENT = { id: "241530711999-arbi0sqhfjpbsnj0f2ai1o1jb0o4p5c2.apps.googleusercontent.com", secret: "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" };
+const AE_GCAL_SCOPE = "https://www.googleapis.com/auth/calendar.app.created";
+const aeGcalClient = (st) => (st.gClientId ? { id: st.gClientId, secret: st.gClientSecret || "" } : AE_GCAL_CLIENT);
+async function aeGcalToken(st) {
+  const c = aeGcalClient(st);
+  if (!st.gRefresh) throw new Error("not signed in to Google on this computer");
+  const r = await require("obsidian").requestUrl({ url: "https://oauth2.googleapis.com/token", method: "POST", contentType: "application/x-www-form-urlencoded",
+    body: new URLSearchParams({ client_id: c.id, client_secret: c.secret, refresh_token: st.gRefresh, grant_type: "refresh_token" }).toString(), throw: false });
+  let j = {}; try { j = r.json || {}; } catch (e) { /* not JSON */ }
+  if (r.status === 200 && j.access_token) return j.access_token;
+  if (["invalid_grant", "invalid_client", "unauthorized_client"].includes(j.error)) throw new Error("Google no longer accepts the saved sign-in; press Sign in with Google again");
+  throw new Error(`Google sign-in check failed (${r.status})`);
+}
+async function aeGcalSignIn(app) {
+  if (!require("obsidian").Platform.isDesktopApp) throw new Error("sign in on a computer; your phone's calendar app gets the events from Google");
+  const c = aeGcalClient(aeCalLoad(app));
+  if (!c.id) throw new Error("this copy of Æther has no Google app yet; fill in your own under Advanced");
+  const http = require("http"), cr = require("crypto");
+  const verifier = cr.randomBytes(48).toString("base64url");
+  const challenge = cr.createHash("sha256").update(verifier).digest("base64url");
+  const state = cr.randomBytes(16).toString("hex");
+  const got = await new Promise((resolve, reject) => {
+    let port = 0;
+    const srv = http.createServer((req, res) => {
+      const u = new URL(req.url, "http://127.0.0.1");
+      if (!u.searchParams.get("state")) { res.writeHead(404); res.end(); return; }
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end(u.searchParams.get("code") ? "Æther: signed in to Google. You can close this tab and go back to Obsidian." : "Æther: the Google sign-in was cancelled.");
+      srv.close();
+      resolve({ code: u.searchParams.get("code"), state: u.searchParams.get("state"), port });
+    });
+    const timer = setTimeout(() => { srv.close(); reject(new Error("the Google sign-in timed out")); }, 300000);
+    srv.on("close", () => clearTimeout(timer));
+    srv.listen(0, "127.0.0.1", () => {
+      port = srv.address().port;
+      window.open("https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({ client_id: c.id, redirect_uri: `http://127.0.0.1:${port}`,
+        response_type: "code", scope: AE_GCAL_SCOPE, access_type: "offline", prompt: "consent", code_challenge: challenge, code_challenge_method: "S256", state }));
+    });
+  });
+  if (got.state !== state || !got.code) throw new Error("the Google sign-in didn't finish");
+  const r = await require("obsidian").requestUrl({ url: "https://oauth2.googleapis.com/token", method: "POST", contentType: "application/x-www-form-urlencoded",
+    body: new URLSearchParams({ code: got.code, client_id: c.id, client_secret: c.secret, redirect_uri: `http://127.0.0.1:${got.port}`, grant_type: "authorization_code", code_verifier: verifier }).toString(), throw: false });
+  let j = {}; try { j = r.json || {}; } catch (e) { /* not JSON */ }
+  if (!j.refresh_token) throw new Error(`Google gave no lasting sign-in (${r.status})`);
+  aeCalPatch(app, { gRefresh: j.refresh_token });
+}
+async function aeGcalMakeCalendar(app) {
+  const st = aeCalLoad(app), token = await aeGcalToken(st);
+  const r = await require("obsidian").requestUrl({ url: "https://www.googleapis.com/calendar/v3/calendars", method: "POST", contentType: "application/json",
+    headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ summary: "Æther", timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }), throw: false });
+  let j = {}; try { j = r.json || {}; } catch (e) { /* not JSON */ }
+  if (!j.id) throw new Error(`Google wouldn't make the calendar (${r.status})`);
+  aeCalPatch(app, { gcalId: j.id, calName: "Æther", cache: {} });
+  return j.id;
+}
+function aeGcalStore(st) {
+  const { requestUrl } = require("obsidian");
+  const cal = encodeURIComponent(st.gcalId);
+  let token = null;
+  const call = async (method, path, body, params, headers = {}) => {
+    if (!token) token = await aeGcalToken(st);
+    const r = await requestUrl({ url: `https://www.googleapis.com/calendar/v3${path}${params ? "?" + new URLSearchParams(params) : ""}`, method,
+      headers: { Authorization: `Bearer ${token}`, ...headers }, ...(body ? { contentType: "application/json", body: JSON.stringify(body) } : {}), throw: false });
+    let j = {}; try { j = r.json || {}; } catch (e) { /* empty */ }
+    return { status: r.status, json: j };
+  };
+  const occOf = (e) => {
+    const s = e.start || {}, en = e.end || {}, base = { summary: e.summary || "", desc: e.description || "", modified: Date.parse(e.updated) || 0 };
+    if (s.dateTime) { const a = new Date(s.dateTime), b = en.dateTime ? new Date(en.dateTime) : a; return { ...base, day: aeCalDay(a), start: aeCalHM(a), duration: Math.round((b - a) / 60000) || 30 }; }
+    return s.date ? { ...base, day: s.date, start: null, duration: null } : null;
+  };
+  const bodyOf = (ev, sched, remind) => {
+    let t;
+    if (sched.start) {
+      const a = new Date(`${sched.day}T${sched.start}:00`), b = new Date(a.getTime() + (sched.duration || 30) * 60000);
+      t = { start: { dateTime: a.toISOString() }, end: { dateTime: b.toISOString() } };
+    } else { const n = new Date(`${sched.day}T00:00:00`); n.setDate(n.getDate() + 1); t = { start: { date: sched.day }, end: { date: aeCalDay(n) } }; }
+    if (!ev) return t;
+    return { ...t, summary: ev.summary, description: ev.link || "",
+      reminders: sched.start && remind > 0 ? { useDefault: false, overrides: [{ method: "popup", minutes: remind }] } : { useDefault: true } };
+  };
+  const ok = (r, what) => { if (r.status < 200 || r.status > 299) throw new Error(`${what} failed (${r.status}${r.json.error ? `: ${r.json.error.message || ""}` : ""})`); return { etag: r.json.etag || "" }; };
+  return {
+    name: st.calName || "Æther", origin: "google",
+    async list(win) {
+      const out = [], repeat = new Map();
+      let pageToken = null;
+      do {
+        const r = await call("GET", `/calendars/${cal}/events`, null, { singleEvents: "true", maxResults: "2500", timeMin: `${win.lo}T00:00:00Z`, timeMax: `${win.hi}T23:59:59Z`, ...(pageToken ? { pageToken } : {}) });
+        if (r.status === 404) throw new Error("the Æther calendar is gone from Google; press Create an Æther calendar");
+        ok(r, "reading the calendar");
+        for (const e of r.json.items || []) {
+          if (e.status === "cancelled") continue;
+          const occ = occOf(e);
+          if (!occ) continue;
+          if (e.recurringEventId) {   // one occurrence of a repeating event: comes in only
+            if (occ.day > win.hiRepeat) continue;
+            const o = e.originalStartTime || {}, od = o.dateTime ? aeCalDay(new Date(o.dateTime)) : (o.date || occ.day);
+            const key = `${e.iCalUID}/${od.replace(/-/g, "")}`;
+            if (!repeat.has(e.recurringEventId)) { repeat.set(e.recurringEventId, []); out.push({ repeats: repeat.get(e.recurringEventId) }); }
+            repeat.get(e.recurringEventId).push({ ...occ, key, repeat: true });
+            continue;
+          }
+          const aid = e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private.aether_id;
+          out.push({ ref: e.id, etag: e.etag, uid: aid ? `aether-${aid}` : e.iCalUID, occ, raw: e });
+        }
+        pageToken = r.json.nextPageToken;
+      } while (pageToken);
+      return out;
+    },
+    async create(uid, ev, sched, remind) {
+      const b = bodyOf(ev, sched, remind);
+      if (uid.startsWith("aether-")) b.extendedProperties = { private: { aether_id: uid.slice(7) } };
+      return ok(await call("POST", `/calendars/${cal}/events`, b), "adding an event");
+    },
+    async update(it, ev, sched, remind) {
+      const r = await call("PATCH", `/calendars/${cal}/events/${encodeURIComponent(it.ref)}`, bodyOf(ev, sched, remind), null, it.etag ? { "If-Match": it.etag } : {});
+      return r.status === 412 ? null : ok(r, "updating an event");
+    },
+    async remove(it) { const r = await call("DELETE", `/calendars/${cal}/events/${encodeURIComponent(it.ref)}`); if (r.status !== 404 && r.status !== 410) ok(r, "removing an event"); },
+  };
+}
+async function aeCalSyncLink(app, N, link, win, changes) {
+  const url = String(link.url).trim().replace(/^webcals?:\/\//i, "https://");
+  const r = await require("obsidian").requestUrl({ url, throw: false });
+  let text = ""; try { text = r.text || ""; } catch (e) { /* no body */ }
+  if (r.status >= 400 || !/BEGIN:VCALENDAR/i.test(text)) throw new Error(`${link.name}: the link didn't give a calendar (${r.status})`);
+  const groups = new Map();
+  for (const v of aeIcsEvents(text)) { const uid = (v.props.UID || {}).value || ""; if (uid) { if (!groups.has(uid)) groups.set(uid, []); groups.get(uid).push(v); } }
+  const occs = [];
+  for (const g of groups.values()) occs.push(...aeIcsInstances(g, win.lo, win.hi, win.hiRepeat));
+  await aeCalImport(app, N, occs, { origin: "calendar-link", source: link.name }, win.today, changes);
+}
+async function aeCalLog(app, lines) {
+  const stamp = window.moment ? window.moment().format("YYYY-MM-DD HH:mm") : new Date().toISOString().slice(0, 16).replace("T", " ");
+  const add = lines.map((l) => `- ${stamp} · ${l}`).join("\n") + "\n";
+  try {
+    const f = app.vault.getAbstractFileByPath(AE_CAL.log);
+    if (f) { await app.vault.append(f, add); return; }
+    const dir = AE_CAL.log.split("/").slice(0, -1).join("/");
+    if (!app.vault.getAbstractFileByPath(dir)) await app.vault.createFolder(dir);
+    await app.vault.create(AE_CAL.log, `---\ntitle: Calendar sync log\ntype: evergreen\nstatus: active\naccess: local\n---\n\n# Calendar sync log\n\nWhat calendar sync changed, newest last.\n\n${add}`);
+  } catch (e) { console.error("[ÆL] calendar sync log:", e); }
+}
+// One run: the CalDAV calendar both ways, then each link one way. Returns this device's status line.
+async function aeCalSync(plugin, why = "timer") {
+  const app = plugin.app, S = plugin.settings;
+  if (!S.calSyncOn) return { off: true };
+  const st = aeCalLoad(app);
+  const links = (st.links || []).filter((l) => l && l.url);
+  const google = (st.preset || (st.url ? "other" : "google")) === "google";
+  const store = google ? (st.gcalId && st.gRefresh && require("obsidian").Platform.isDesktopApp ? aeGcalStore(st) : null) : (st.calUrl && st.url ? aeCalDavStore(st) : null);
+  if (!store && !links.length) return { off: true };
+  if (AETHER_RT.calSyncBusy) return { busy: true };
+  AETHER_RT.calSyncBusy = true;
+  const changes = [], problems = [];
+  const win = { today: aeCalDay(new Date()), lo: aeCalShift(-AE_CAL.back), hi: aeCalShift(AE_CAL.ahead), hiRepeat: aeCalShift(AE_CAL.repeatAhead) };
+  let N = null;
+  try {
+    N = aeCalNotes(app);
+    if (store) { try { await aeCalSyncStore(app, S, st, N, win, changes, store); } catch (e) { problems.push(`${store.name}: ${e.message}`); } }
+    for (const l of links) { try { await aeCalSyncLink(app, N, l, win, changes); } catch (e) { problems.push(e.message); } }
+  } finally {
+    AETHER_RT.calSyncBusy = false;
+  }
+  const last = { at: Date.now(), ok: !problems.length, changed: changes.length, noId: N ? N.noId : 0, msg: problems.join(" · ") };
+  aeCalPatch(app, { cache: st.cache || aeCalLoad(app).cache, last });
+  if (changes.length) await aeCalLog(app, changes);
+  if (why === "manual") new Notice(problems.length ? `Calendar sync: ${last.msg}` : `Calendar sync: ${changes.length ? `${changes.length} change${changes.length === 1 ? "" : "s"}, listed in System/Imports/Calendar sync log` : "everything already matched"}.`, 6000);
+  return last;
+}
+function aeCalSchedule(plugin) {
+  let lastRun = 0;
+  const run = (why) => { lastRun = Date.now(); return aeCalSync(plugin, why).catch((e) => { console.error("[ÆL] calendar sync:", e); return { ok: false, msg: e.message }; }); };
+  plugin.calSyncNow = () => run("manual");
+  // For the CLI and agents (Obsidian.com eval): read and change this device's calendar settings, find calendars.
+  plugin.calSyncApi = { load: () => aeCalLoad(plugin.app), patch: (c) => aeCalPatch(plugin.app, c), discover: aeCalDiscover, make: aeCalMakeCalendar, run,
+    googleSignIn: async () => { await aeGcalSignIn(plugin.app); if (!aeCalLoad(plugin.app).gcalId) await aeGcalMakeCalendar(plugin.app); return run("manual"); } };
+  plugin.addCommand({ id: "calendar-sync-now", name: "Calendar: sync now", callback: () => run("manual") });
+  plugin.app.workspace.onLayoutReady(() => window.setTimeout(() => run("start"), 8000));
+  plugin.registerInterval(window.setInterval(() => {
+    if (Date.now() - lastRun >= Math.max(1, +plugin.settings.calSyncEvery || 5) * 60000 - 5000) run("timer");
+  }, 60000));
+  // The phone pauses Obsidian in the background; sync as soon as it comes back.
+  plugin.registerDomEvent(document, "visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - lastRun > 60000) run("resume"); });
+}
+
 class AetherLoaderPlugin extends Plugin {
   async onload() {
     const tLoad0 = aeNow();
@@ -19394,6 +20074,7 @@ class AetherLoaderPlugin extends Plugin {
     aeMemo.enabled = this.settings.perfMemoCollectors !== false;
     this._injectCss();
     this.addSettingTab(new AetherLoaderSettingTab(this.app, this));
+    try { aeCalSchedule(this); } catch (e) { console.error("[ÆL] calendar sync failed to start:", e); }
     // Main screen (G-100): accent overrides first, so the startup animation already has them.
     try { aeAccentOverrides(this.settings); } catch (e) { console.error("[ÆL] accent overrides failed:", e); }
     const aeMain = () => { try { aeMainSync(this); } catch (e) { console.error("[ÆL] main screen failed:", e); } };
@@ -20682,6 +21363,84 @@ class AetherLoaderSettingTab extends PluginSettingTab {
     toggle("calSwipe", "Swipe to change period (phone)", "", "calendar");
     toggle("calKeyboard", "Keyboard shortcuts (desktop)", "← / → period · D W M Y view · T today.", "calendar");
     slider("calCollisionDE", "Colour collision threshold", "ΔE2000 under which two categories in one view count as too alike; the less-used one shifts or gets a shape. Default 10.", [4, 30, 1], "calendar");
+
+    // ── Calendar sync (G-157) ──
+    section("calsync", "Calendar sync", "Your notes' dates in your phone's calendar");
+    {
+      const cs = aeCalLoad(P.app);
+      const keep = (changes) => Object.assign(cs, aeCalPatch(P.app, changes));
+      const acct = () => ({ url: cs.url, user: cs.user, pass: cs.pass });
+      box.createEl("p", { cls: "setting-item-description", text: L("set.calsync.intro", "Puts every note with a date into the calendar app on your phone and computer, and brings events from that calendar back as notes. Your calendar app raises the reminders, even when Obsidian is closed. A note counts when it has due: (a task or bill) or calendar: (an event), plus start: and duration: if it has a time.") });
+      box.createEl("p", { cls: "setting-item-description", text: L("set.calsync.steps", "Google Calendar: choose it below and press Sign in with Google; that's all. Other calendars (iCloud, Fastmail, Nextcloud, any CalDAV): choose your provider, fill in your user name and an app password, then press Find calendars and choose one.") });
+      toggle("calSyncOn", "Calendar sync", "Off until you turn it on. While it's off, nothing is sent anywhere.", "none", (v) => { if (v) P.calSyncNow?.(); this.display(); });
+      row("Your calendar provider", "Any provider that supports CalDAV works; choose Other and type its address.").addDropdown((d) => {
+        for (const [k, name] of AE_CAL_PRESETS) d.addOption(k, name);
+        d.setValue(cs.preset || (cs.url ? "other" : "google")).onChange((v) => { const p = AE_CAL_PRESETS.find((x) => x[0] === v); keep({ preset: v, url: p[2] || cs.url || "", cals: null }); this.display(); });
+      });
+      const isGoogle = (cs.preset || (cs.url ? "other" : "google")) === "google";
+      if (isGoogle) {
+        const desktop = require("obsidian").Platform.isDesktopApp;
+        row("Google account", desktop ? (cs.gRefresh ? "Signed in on this computer. Æther can only see and change the calendar it made, nothing else in your account." : "One click: a Google window opens, you allow it, and Æther makes a calendar named Æther in your account. It can only see and change that calendar, nothing else.")
+          : "Sign in on your computer. Google then puts the events in your phone's own calendar app, so there's nothing to set up here.")
+          .addButton((b) => b.setButtonText(btn(cs.gRefresh ? "Sign in again" : "Sign in with Google")).setCta().setDisabled(!desktop).onClick(async () => {
+            b.setDisabled(true);
+            try { if (!S.calSyncOn) await set("calSyncOn", true); await P.calSyncApi.googleSignIn(); Object.assign(cs, aeCalLoad(P.app)); new Notice("Æther: signed in to Google; your dated notes are going to the Æther calendar.", 7000); }
+            catch (e) { new Notice("Æther: " + e.message, 8000); }
+            this.display();
+          }));
+        if (cs.gRefresh) row("Connected calendar", { raw: cs.gcalId ? L("set.calsync.gcal", "Æther, in your Google account. Show or hide it in Google Calendar like any other calendar.") : L("set.calsync.gnone", "None yet.") })
+          .addButton((b) => b.setButtonText(btn("Make a new Æther calendar")).onClick(async () => {
+            try { await aeGcalMakeCalendar(P.app); Object.assign(cs, aeCalLoad(P.app)); new Notice("Æther: made a new Æther calendar.", 6000); } catch (e) { new Notice("Æther: " + e.message, 8000); }
+            this.display();
+          }))
+          .addButton((b) => b.setButtonText(btn("Sign out")).onClick(async () => {
+            // Revoke at Google as well, so signing out really removes Æther's access, not just this computer's copy.
+            try { await require("obsidian").requestUrl({ url: "https://oauth2.googleapis.com/revoke", method: "POST", contentType: "application/x-www-form-urlencoded", body: `token=${encodeURIComponent(cs.gRefresh)}`, throw: false }); } catch (e) { /* offline: the local copy still goes */ }
+            keep({ gRefresh: "", cache: {} }); new Notice("Æther: signed out of Google; Æther's access is removed.", 6000); this.display();
+          }));
+        if (desktop && !AE_GCAL_CLIENT.id) row("Your own Google app (advanced)", "Only needed until Æther's own Google app is published: the client ID and secret of a Desktop app from your Google Cloud project.")
+          .addText((t) => t.setPlaceholder("Client ID").setValue(cs.gClientId || "").onChange((v) => keep({ gClientId: v.trim() })))
+          .addText((t) => { t.inputEl.type = "password"; t.setPlaceholder("Client secret").setValue(cs.gClientSecret || "").onChange((v) => keep({ gClientSecret: v.trim() })); });
+      } else {
+        row("Server address", "Filled in for iCloud and Fastmail. For Nextcloud, replace YOUR-SERVER with your server's address.").addText((t) => t.setPlaceholder("https://").setValue(cs.url || "").onChange((v) => keep({ url: v.trim(), cals: null })));
+        row("User name", "The email address you sign in to your provider with.").addText((t) => t.setValue(cs.user || "").onChange((v) => keep({ user: v.trim() })));
+        row("App password", "A separate password your provider makes for apps, so your main password stays private. iCloud: account.apple.com → Sign-In and Security → App-Specific Passwords. Fastmail: Settings → Privacy & Security → App passwords. Nextcloud: Settings → Security.")
+          .addText((t) => { t.inputEl.type = "password"; t.setValue(cs.pass || "").onChange((v) => keep({ pass: v })); });
+        const picked = row("Connected calendar", { raw: cs.calUrl ? `${cs.calName || "Calendar"}` : L("set.calsync.none", "None yet. Fill in the three fields above, then press Find calendars.") });
+        picked.addButton((b) => b.setButtonText(btn("Find calendars")).onClick(async () => {
+          if (!cs.url || !cs.user || !cs.pass) { new Notice("Æther: fill in the server address, user name and app password first.", 6000); return; }
+          b.setDisabled(true);
+          try { const r = await aeCalDiscover(acct()); keep({ home: r.home, cals: r.cals }); new Notice(r.cals.length ? `Æther: found ${r.cals.length} calendar${r.cals.length === 1 ? "" : "s"}; choose one below.` : "Æther: signed in, but found no calendars. Press Create an Æther calendar.", 6000); }
+          catch (e) { new Notice("Æther: couldn't connect: " + e.message, 8000); }
+          this.display();
+        }));
+        if (cs.home) picked.addButton((b) => b.setButtonText(btn("Create an Æther calendar")).onClick(async () => {
+          try { const c = await aeCalMakeCalendar(acct(), cs.home); keep({ calUrl: c.url, calName: c.name, cache: {}, cals: [...(cs.cals || []), c] }); new Notice("Æther: made a calendar named Æther and connected it.", 6000); }
+          catch (e) { new Notice("Æther: " + e.message, 8000); }
+          this.display();
+        }));
+        if (Array.isArray(cs.cals) && cs.cals.length) row("Which calendar", "Notes go into this calendar, and events you add to it come back as notes. A calendar of its own (Create an Æther calendar) keeps them apart from your other events, and you can hide it in your calendar app with one switch.").addDropdown((d) => {
+          d.addOption("", "Choose…");
+          for (const c of cs.cals) d.addOption(c.url, c.name);
+          d.setValue(cs.calUrl || "").onChange((v) => { const c = cs.cals.find((x) => x.url === v); keep({ calUrl: v, calName: c ? c.name : "", cache: {} }); this.display(); });
+        });
+      }
+      dropdown("calSyncTitles", "What the calendar shows", "Your calendar provider can read whatever is sent to it.",
+        [["private", "Titles only for notes marked cloud or shared; other notes show as “Æther”"], ["all", "Every note's title"]], "none");
+      dropdown("calSyncRemind", "Reminder", "Your calendar app raises it. Notes without a time remind at 9:00 on their day.",
+        [[0, "No reminder"], [5, "5 minutes before"], [10, "10 minutes before"], [15, "15 minutes before"], [30, "30 minutes before"], [60, "1 hour before"]], "none", (v) => +v);
+      dropdown("calSyncEvery", "Check for changes every", "Only while Obsidian is open. On the phone it also checks each time you open Obsidian.", [[2, "2 minutes"], [5, "5 minutes"], [15, "15 minutes"], [30, "30 minutes"]], "none", (v) => +v);
+      row("Read-only calendars", "Shows events from any calendar that gives a private link (an iCal or .ics address), Google's and Outlook's included, as notes. Changes only come in; nothing is sent back. One per line: a name, a bar, the link. Google: Calendar settings → your calendar → Integrate calendar → Secret address in iCal format. Outlook: Settings → Calendar → Shared calendars → Publish a calendar.")
+        .addTextArea((t) => { t.setPlaceholder("Holidays | https://…/basic.ics").setValue((cs.links || []).map((l) => `${l.name} | ${l.url}`).join("\n"))
+          .onChange((v) => keep({ links: v.split("\n").map((s) => s.trim()).filter(Boolean).map((s) => { const i = s.indexOf("|"); return i > 0 ? { name: s.slice(0, i).trim(), url: s.slice(i + 1).trim() } : { name: "Calendar", url: s }; }) })); t.inputEl.rows = 3; });
+      const last = cs.last, when = last && (window.moment ? window.moment(last.at).fromNow() : new Date(last.at).toLocaleString());
+      const status = !S.calSyncOn ? L("set.calsync.off", "Off.") : !last ? L("set.calsync.never", "Not synced on this device yet.")
+        : !last.ok ? `Last try ${when}: couldn't sync. ${last.msg}`
+        : `Last synced ${when}: ${last.changed ? `${last.changed} change${last.changed === 1 ? "" : "s"}, listed in System/Imports/Calendar sync log` : "everything already matched"}.`
+          + (last.noId ? ` ${last.noId} note${last.noId === 1 ? " has" : "s have"} a date but no id property, so ${last.noId === 1 ? "it isn't" : "they aren't"} synced.` : "");
+      row("Status", { raw: status }).addButton((b) => b.setButtonText(btn("Sync now")).setDisabled(!S.calSyncOn).onClick(async () => { b.setDisabled(true); await P.calSyncNow?.(); this.display(); }));
+      box.createEl("p", { cls: "setting-item-description", text: L("set.calsync.android", "Google Calendar shows on Android phones on its own; iCloud shows on iPhone and Mac on its own. Other CalDAV calendars appear in an Android phone's calendar app through DAVx⁵, a free app (F-Droid, or paid on Google Play).") });
+    }
 
     // ── Toolbar ──
     section("toolbar", "Toolbar", "Buttons, tray, properties");
