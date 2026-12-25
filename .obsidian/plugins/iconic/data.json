@@ -32,8 +32,14 @@
     "Calendar.md": {
       "icon": "lucide-calendar"
     },
+    "Inbox": {
+      "icon": "lucide-inbox"
+    },
     "Main.md": {
       "icon": "lucide-home"
+    },
+    "Notes": {
+      "icon": "lucide-notebook"
     },
     "System": {
       "icon": "lucide-cog"

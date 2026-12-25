@@ -1,9 +1,8 @@
 ---
-id: 20261224-fd2afe
+id: 20261225-fd2afe
 title: Bring your old vault
 type: evergreen
 status: active
-date: 2026-12-24
 access: shared
 tags:
   - tutorial

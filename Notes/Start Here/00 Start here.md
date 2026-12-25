@@ -1,9 +1,8 @@
 ---
-id: 20261224-4a6980
+id: 20261225-4a6980
 title: Start here
 type: evergreen
 status: active
-date: 2026-12-24
 access: shared
 tags:
   - tutorial
@@ -15,6 +14,8 @@ toolbar:
     icon: home
 ---
 # Start here
+
+Two ways in. **Getting started**, the button above the capture box on Main, walks you around everything Æther adds, on the real vault, one step at a time (it starts over from *Settings → Æther Loader → Tutorial*). These notes are the same ground to read at your own pace.
 
 Six short notes, ten minutes. Each one ends with something to do, and you can delete the lot when you're done; nothing else depends on them.
 

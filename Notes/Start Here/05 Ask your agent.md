@@ -1,9 +1,8 @@
 ---
-id: 20261224-7de5b6
+id: 20261225-7de5b6
 title: Ask your agent
 type: evergreen
 status: active
-date: 2026-12-24
 access: shared
 tags:
   - tutorial

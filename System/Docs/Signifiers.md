@@ -3,9 +3,8 @@ title: Signifiers
 type: reference
 access: cloud
 ---
-The letters are the community's (Minimal's), so notes from other vaults look the same here; type the letter between a task's brackets:
-"`- [>] call the bank`," "`- [F] 12:30 ramen`."
-Keep this note docked in a sidebar (command: *Signifiers: open in the sidebar*).
+> [!info]- What this is
+> Signifiers: the letter between a task's brackets changes how it looks. Type it between the brackets: `- [>] call the bank`, `- [F] 12:30 ramen`. The letters are the community's (Minimal's), so notes from other vaults look the same here.
 
 - [ ] `[ ]` to do
 - [x] `[x]` done

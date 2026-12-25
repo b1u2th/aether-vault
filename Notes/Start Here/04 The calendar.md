@@ -1,9 +1,8 @@
 ---
-id: 20261224-7b589d
+id: 20261225-7b589d
 title: The calendar
 type: evergreen
 status: active
-date: 2026-12-24
 access: shared
 tags:
   - tutorial
@@ -32,13 +31,22 @@ The colours come from the note's type, and a second dot shows its status.
 
 **Do:** give the task from the last step a `due` date, then find it on the calendar.
 
+On a phone: swipe left or right for the next or previous period, and tap a day to open it.
+
 ## On your phone's calendar (optional)
 
-*Settings → Æther Loader → Calendar sync* puts these notes into the calendar app on your phone and computer, and your calendar app raises the reminders, even with Obsidian closed. It's off until you turn it on.
+Calendar sync puts these notes into the calendar app on your phone and computer, so your calendar app raises the reminders, even with Obsidian closed. It's off until you turn it on, and nothing is sent anywhere while it's off.
 
-- **iCloud, Fastmail, Nextcloud** (any CalDAV calendar): both ways. Move an event on your phone and its note moves too; add an event there and it becomes a note.
-- **Any other calendar**, Google's and Outlook's included: read only, through the calendar's private link. Its events come in as notes.
+1. Open *Settings → Æther Loader → Calendar sync* and turn on **Calendar sync**.
+2. Under **Your calendar provider**, pick yours:
+   - **Google Calendar**: press **Sign in with Google**. That's all. Æther makes a calendar of its own in your Google account, which you can show or hide like any other.
+   - **iCloud, Fastmail, Nextcloud** (any CalDAV calendar): fill in the server address, your user name and an app password, press **Find calendars**, then pick one.
+3. Choose **What the calendar shows** and a **Reminder**.
 
-The settings page walks you through it in three steps.
+Google and the CalDAV calendars sync both ways: move an event on your phone and its note moves too; add an event there and it becomes a note. Any other calendar, Outlook's included, can come in **read only** from its private link (Read-only calendars).
+
+**What gets sent depends on each note's `access`** (see [[05 Ask your agent]]): a note marked `cloud` or `shared` goes to your calendar with its title; any other note goes as a plain busy block named "Æther", unless you choose to show every title. Events that come in from a calendar are made `local`.
+
+**Do:** if you'd like reminders on your phone, set up sync now. The Calendar step of the Getting started tour on Main can take you straight there.
 
 Next: [[05 Ask your agent]]

@@ -412,6 +412,18 @@ async function initIconRenderer(app) {
   window[INIT_FLAG] = true;
 }
 
+function aeIconSet(el, name, props = {}) {
+  if (!el) return;
+  // Obsidian's own Lucide icons, which are always loaded: the Loader's renderer drew a plain circle until its icon
+  // set had loaded (the layout switch flashed "O", the window button lost its icon; b1u, G-159).
+  try {
+    const { setIcon } = require("obsidian");
+    el.empty?.(); setIcon(el, name);
+    const svg = el.querySelector("svg");
+    if (svg) { if (props.width) svg.style.width = `${props.width}px`; if (props.height) svg.style.height = `${props.height}px`; return; }
+  } catch (e) { /* fall through to the Loader's renderer */ }
+  el.innerHTML = renderIcon(name, props);
+}
 function renderIcon(name, props = {}) {
   if (!window[INIT_FLAG]) {
     return FALLBACK_SVG(props.width ?? 24, props.height ?? 24);
@@ -673,9 +685,37 @@ async function aeVpnDetect() {
 // VPN exit. "Not now" leaves it unasked; the choice is always in Settings → Show VPN exit.
 // A new user's first screen was two dialogs (VPN, then map data) before Main (2026-12-05): while the tutorial hasn't
 // reached its Globe step, both wait, and that step asks them in context.
+// Æther's first-run questions (map download, VPN) never interrupt the tour (b1u, G-159): they wait while it runs or
+// still has steps left, and aeTutAskHeld asks them one at a time once it ends or is stopped.
 function aeTutHolding(S) {
   const t = S && S.tutorial;
-  return !!(t && !t.dismissed && !t.done?.globe && !t.skipped?.globe);
+  if (AETHER_RT.tutOn) return true;
+  return !!(t && !t.dismissed && AE_TUT_STEPS.some((k) => !t.done?.[k] && !t.skipped?.[k]));
+}
+async function aeTutAskHeld(app) {
+  const S = AETHER_RT.settings;
+  const closed = async () => { await new Promise((r) => setTimeout(r, 300)); while (document.querySelector(".modal-container")) await new Promise((r) => setTimeout(r, 250)); };
+  try {
+    if (S?.mapFetch === "ask") { await aeMapConsent(app, true); await closed(); }
+    await aeVpnAsk(app, true); await closed();
+    AETHER_RT.refreshMain?.(true);
+  } catch (e) { console.warn("[ÆL] held questions:", e); }
+}
+// "Don't ask again" for Æther's own questions (b1u, G-159): a quiet link under the buttons that asks "Are you sure?"
+// before it takes effect, so one stray tap can't switch a question off. `where` tells people how to change it later.
+function aeNeverAsk(contentEl, where, onConfirm) {
+  const foot = contentEl.createDiv({ attr: { style: "margin-top:10px; text-align:right; font-size:var(--font-ui-smaller); color:var(--text-faint);" } });
+  const a = foot.createEl("a", { text: "Don't ask again", attr: { href: "#" } });
+  a.addEventListener("click", (e) => {
+    e.preventDefault();
+    foot.empty();
+    foot.createSpan({ text: `Sure? You can change it later in ${where}. ` });
+    const yes = foot.createEl("a", { text: "Yes, don't ask", attr: { href: "#" } });
+    foot.createSpan({ text: " · " });
+    const no = foot.createEl("a", { text: "Keep asking", attr: { href: "#" } });
+    yes.addEventListener("click", (ev) => { ev.preventDefault(); onConfirm(); });
+    no.addEventListener("click", (ev) => { ev.preventDefault(); foot.remove(); aeNeverAsk(contentEl, where, onConfirm); });
+  });
 }
 async function aeVpnAsk(app, force = false) {
   const S = AETHER_RT.settings;
@@ -686,21 +726,30 @@ async function aeVpnAsk(app, force = false) {
   AETHER_RT.vpnAsking = true;
   const m = new Modal(app), c = m.contentEl, say = (t) => c.createEl("p", { text: t });
   m.titleEl.setText("You're on a VPN");
-  say(`Æther found a VPN connection (${vpn.name}). Its map, globe and sky can show where you really are, or where the VPN makes your traffic appear to be.`);
-  say("Your location: nothing changes and nothing extra leaves this device. VPN exit: Æther asks a location service (ipwho.is, or GeoJS) where your connection's address is; it sees the VPN's address, not yours. The exit's map is then downloaded.");
-  const row = c.createDiv({ attr: { style: "display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; margin-top:12px;" } });
-  let chose = false;
+  say(`Æther found a VPN connection (${vpn.name}). Main's map, globe, weather and time of day can follow your own place, or the VPN's exit (where your traffic appears to come from). Each choice says what it does:`);
+  // One row per choice, the button beside what it changes and what leaves the device (b1u, G-159: the old dialog
+  // didn't say what each button did). Facts match aeGeoPinned and the topo code: "map" moves the map and globe only;
+  // "all" pins every surface to the exit; the exit is looked up by IP at ipwho.is, else GeoJS.
+  const list = c.createDiv({ attr: { style: "display:grid; grid-template-columns:max-content 1fr; gap:10px 12px; align-items:center; margin-top:12px;" } });
   const pick = async (v) => {
-    chose = true; m.close();
+    m.close();
     S.topoEgressAsked = true; S.topoEgress = v;
     try { await AETHER_RT.save?.(); } catch (e) { /* in memory */ }
     if (v !== "off") AETHER_RT.refreshMain?.(true);
   };
-  row.createEl("button", { text: "Not now" }).addEventListener("click", () => m.close());
-  row.createEl("button", { text: "VPN exit: map, weather and time" }).addEventListener("click", () => pick("all"));
-  row.createEl("button", { text: "VPN exit: map only" }).addEventListener("click", () => pick("map"));
-  row.createEl("button", { text: "My location", cls: "mod-cta" }).addEventListener("click", () => pick("off"));
-  m.onClose = () => { AETHER_RT.vpnAsking = chose; };   // "Not now": ask again next session, not on every refresh
+  const choice = (label, text, fn, cta) => {
+    const b = list.createEl("button", { text: label, cls: cta ? "mod-cta" : "" });
+    b.addEventListener("click", fn);
+    list.createDiv({ text, attr: { style: "font-size:var(--font-ui-small); color:var(--text-muted);" } });
+  };
+  choice("My location", "Everything stays on your own place. Nothing extra leaves this device.", () => pick("off"), true);
+  choice("VPN exit: map only", "The map and globe move to the VPN's exit; weather and time of day stay on your place. To find the exit, Æther asks ipwho.is (or GeoJS), which sees the VPN's address, not yours; that area's map is then drawn.", () => pick("map"));
+  choice("VPN exit: map, weather and time", "As above, and weather, time of day and the sky follow the exit too.", () => pick("all"));
+  choice("Not now", "Keeps your own place, and asks again the next time Obsidian starts with a VPN on.", () => m.close());
+  aeNeverAsk(c, "Settings → Æther Loader → Main screen → Show VPN exit", () => pick("off"));
+  // Stays true after any close: "Not now" asks again next session, not on every refresh. It was set to `chose`,
+  // which is false after Not now, so every Main refresh asked again (seen three times in one G-159 run).
+  m.onClose = () => { AETHER_RT.vpnAsking = true; };
   m.open();
 }
 const AE_EGRESS = { pos: null, label: "", at: 0, pending: null };
@@ -2698,8 +2747,8 @@ const AE_OMNI_CSS = `
    it becomes a round × as the + does. Pinned to the screen (it was placed inside the note and could land under the
    navbar or off-screen). Hidden with the keyboard up, while the scratchpad is open, and with the navbar on scroll.
    Obsidian shows and hides its navbar with a plain fade (restoreNavigation: animation Fade), so the Æ fades too. */
-body.is-mobile.is-floating-nav .ae-omni-fab{display:flex;position:fixed;z-index:45;right:calc(16px + 56px + 12px);bottom:calc(var(--navbar-bottom-offset,30px) + (var(--navbar-height,64px) - 56px) / 2);width:56px;height:56px;border-radius:18px;align-items:center;justify-content:center;cursor:pointer;
-  background:color-mix(in srgb,var(--interactive-accent) 82%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 4px 14px rgba(0,0,0,.35);
+body.is-mobile.is-floating-nav .ae-omni-fab{display:flex;position:fixed;z-index:45;right:calc(16px + 56px + 16px);bottom:calc(var(--navbar-bottom-offset,30px) + (var(--navbar-height,64px) - 56px) / 2);width:56px;height:56px;border-radius:18px;align-items:center;justify-content:center;cursor:pointer;
+  background:var(--interactive-accent);box-shadow:none;
   transition:opacity .2s ease,border-radius .25s cubic-bezier(.2,.9,.3,1),transform .3s cubic-bezier(.2,.8,.2,1)}
 body.is-mobile.is-floating-nav .ae-omni-fab span{position:absolute;font:600 24px/1 var(--font-interface);color:var(--text-on-accent,#0e0d17);letter-spacing:-.02em;transition:opacity .2s ease,transform .25s cubic-bezier(.2,.9,.3,1)}
 body.is-mobile.is-floating-nav .ae-omni-fab .ae-omni-x{font-weight:400;font-size:30px;opacity:0;transform:rotate(-90deg) scale(.6)}
@@ -2890,7 +2939,7 @@ function aeMountOmniFold(leafContent, bar) {
   };
   set(false);
   fab.addEventListener("click", (e) => { e.stopPropagation(); set(bar.hasClass("ae-folded")); });
-  const KEEP = ".toolbar-bar--mobile,.ae-omni-fab,.toolbar-drawer,.toolbar-drawer-backdrop,.toolbar-cal-sheet,.toolbar-fm-popup,.menu,.modal-container";
+  const KEEP = ".toolbar-bar--mobile,.ae-omni-fab,.toolbar-drawer,.toolbar-drawer-backdrop,.toolbar-cal-sheet,.toolbar-fm-popup,.menu,.modal-container,.ae-tut-card,.ae-tut-veil";
   const outside = (e) => {
     if (!bar.isConnected) { document.removeEventListener("pointerdown", outside, true); fab.remove(); return; }
     if (!bar.hasClass("ae-folded") && !e.target.closest?.(KEEP)) set(false);
@@ -3448,9 +3497,13 @@ async function aeUpdateApply(plugin, rel) {
 // Each step demos an essential on the real vault, then hands over: a pulsing prompt that never times out or fails.
 // Esc skips. Demo notes carry `tutorial: true` and can be removed at the end. Reduced motion drops the typing and flight.
 const AE_TUT_CSS = `
-.ae-tut-ring{position:fixed;z-index:9990;pointer-events:none;border-radius:12px;box-shadow:0 0 0 2px var(--interactive-accent),0 0 0 9999px rgba(0,0,0,.55);transition:all .25s ease}
+.ae-tut-ring{position:fixed;z-index:9990;pointer-events:none;border-radius:12px;box-shadow:0 0 0 2px var(--interactive-accent),0 0 18px 2px color-mix(in srgb,var(--interactive-accent) 45%,transparent);transition:all .25s ease}
 .ae-tut-ring.is-turn{animation:ae-tut-pulse 1.4s ease-in-out infinite}
-@keyframes ae-tut-pulse{0%,100%{box-shadow:0 0 0 2px var(--interactive-accent),0 0 0 9999px rgba(0,0,0,.55)}50%{box-shadow:0 0 0 6px var(--interactive-accent),0 0 0 9999px rgba(0,0,0,.55)}}
+@keyframes ae-tut-pulse{0%,100%{box-shadow:0 0 0 2px var(--interactive-accent),0 0 18px 2px color-mix(in srgb,var(--interactive-accent) 45%,transparent)}50%{box-shadow:0 0 0 6px var(--interactive-accent),0 0 24px 6px color-mix(in srgb,var(--interactive-accent) 55%,transparent)}}
+.ae-tut-veil{position:fixed;inset:0;z-index:9989;pointer-events:auto;display:none;background:rgba(8,8,14,.5)}
+.ae-tut-ic{display:inline-flex;vertical-align:-2px;margin:0 1px}.ae-tut-ic svg{width:1em;height:1em}
+.ae-tut-card.ae-tut-min>:not(h4){display:none}.ae-tut-card.ae-tut-min{padding:6px 12px}.ae-tut-card.ae-tut-min h4{margin:0}
+.ae-tut-card.ae-tut-dock{padding:8px 10px;font-size:var(--font-ui-smaller)}.ae-tut-card.ae-tut-dock h4{margin:0 0 4px;font-size:var(--font-ui-smaller)}.ae-tut-card.ae-tut-dock .ae-tut-note{margin-top:4px}
 .ae-tut-card{position:fixed;z-index:9991;max-width:min(360px,calc(100vw - 32px));padding:12px 14px;border-radius:10px;background:var(--background-primary);color:var(--text-normal);border:1px solid var(--background-modifier-border);box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:var(--font-ui-medium);line-height:1.45}
 .ae-tut-card h4{margin:0 0 4px;font-size:var(--font-ui-small);text-transform:uppercase;letter-spacing:.06em;color:var(--interactive-accent)}
 .ae-tut-card .ae-tut-row{display:flex;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap}
@@ -3467,18 +3520,70 @@ const AE_TUT_CSS = `
 .ae-main .ae-tut-pill{align-self:center;margin:0 0 8px;padding:3px 12px;border-radius:999px;border:1px solid var(--interactive-accent);background:transparent;color:var(--text-normal);font-size:var(--font-ui-small);cursor:pointer;box-shadow:none}
 `;
 
-function aeTutFindMain() {
-  return [...document.querySelectorAll(".ae-main")].find((r) => r.__aeCap && r.isConnected && r.offsetParent);
+// Visible on screen: has a size (fixed-position elements have no offsetParent, so that test missed them).
+// Seen = has a size, is at least partly on screen, and isn't folded away inside Æ (a folded toolbar keeps sizes; its
+// calendar view switch got a ring stretched from today's cell past the Æ button, b1u phone 6/14).
+const aeTutSeen = (el) => {
+  if (!el || !el.isConnected || el.closest?.(".toolbar-bar--mobile.ae-folded")) return null;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 ? el : null;   // below the fold still counts: the step scrolls it into view
+};
+const aeTutSeenAll = (sel) => { for (const el of document.querySelectorAll(sel)) if (aeTutSeen(el)) return el; return null; };
+// Phones: while a beat rings something inside the Æ toolbar, keep it open. If it folds (a tap elsewhere), the card
+// asks for Æ again and the beat comes back once it's open (b1u, G-159: a ring on a folded toolbar points at nothing).
+function aeTutOmniGuard(c, restore) {
+  if (!c.mobile) return () => {};
+  const fab = () => aeTutSeen(document.querySelector(".workspace-leaf.mod-active .ae-omni-fab")) || aeTutSeenAll(".ae-omni-fab");
+  const open = () => !!fab()?.classList.contains("is-on");
+  let folded = false;
+  const iv = setInterval(() => {
+    if (!c.live()) { clearInterval(iv); return; }
+    if (!open() && !folded && fab()) { folded = true; c.target(fab); c.show(aeT("tut.omni.title"), (d) => d.createDiv({ text: aeT("tut.omni.reopen") }), true); }
+    else if (open() && folded) { folded = false; restore(); }
+  }, 300);
+  c.onEnd(() => clearInterval(iv));
+  return () => clearInterval(iv);
 }
+function aeTutLine(d, text, cls) {
+  const el = d.createDiv(cls ? { cls } : {});
+  for (const part of String(text).split(/(\{i:[a-z0-9-]+\})/)) {
+    const m = part.match(/^\{i:([a-z0-9-]+)\}$/);
+    if (!m) { if (part) el.appendText(part); continue; }
+    const ic = el.createSpan({ cls: "ae-tut-ic" });
+    ic.innerHTML = renderIcon(m[1], { width: 15, height: 15 });
+  }
+  return el;
+}
+function aeTutFindMain() {
+  // Main in the main pane only: a Main in a sidebar drawer (seen on the phone) doesn't count (G-159).
+  return [...document.querySelectorAll(".ae-main")].find((r) => r.__aeCap && r.isConnected && r.offsetParent && r.closest(".mod-root"));
+}
+// Main only draws in reading view. Opened by name it takes the vault's default view (editing in a fresh vault), where
+// .ae-main exists but is hidden, so the tutorial found no Main and ended after the graph (G-159 walkthrough).
 async function aeTutMain(app) {
   let root = aeTutFindMain();
   if (root) return root;
-  const open = app.workspace.getLeavesOfType("markdown").find((l) => l.view?.file?.path === "Main.md");
+  const ws = app.workspace;
+  const open = ws.getLeavesOfType("markdown").find((l) => l.view?.file?.path === "Main.md" && l.getRoot() === ws.rootSplit);
+  const preview = async (leaf) => {
+    if (leaf?.view?.getMode?.() === "preview") return;
+    const st = leaf.getViewState();
+    await leaf.setViewState({ ...st, state: { ...(st.state || {}), mode: "preview" } });
+  };
   try {
-    if (open) { app.workspace.setActiveLeaf(open, { focus: true }); await app.workspace.revealLeaf?.(open); }
-    else await app.workspace.openLinkText("Main", "", false);
-  } catch (e) { /* no Main: the tutorial stops */ }
-  for (let i = 0; i < 40; i++) { root = aeTutFindMain(); if (root) return root; await new Promise((r) => setTimeout(r, 150)); }
+    // Phones: close the sidebar drawers first, so Main shows in the main pane.
+    if (require("obsidian").Platform.isMobile) { try { ws.leftSplit?.collapse?.(); ws.rightSplit?.collapse?.(); } catch (e) { /* drawers stay */ } }
+    if (open) { ws.setActiveLeaf(open, { focus: true }); await ws.revealLeaf?.(open); await preview(open); }
+    else {
+      const f = app.vault.getAbstractFileByPath("Main.md");
+      // Into the main pane, never the active leaf, which can be a sidebar slot.
+      let leaf = ws.getMostRecentLeaf?.(ws.rootSplit) || null;
+      if (!leaf) ws.iterateRootLeaves((l) => { if (!leaf) leaf = l; });
+      leaf = leaf || ws.getLeaf("tab");
+      if (f) { await leaf.openFile(f, { state: { mode: "preview" } }); ws.setActiveLeaf(leaf, { focus: true }); }
+    }
+  } catch (e) { console.warn("[ÆL] tutorial: could not open Main:", e); }
+  for (let i = 0; i < 80; i++) { root = aeTutFindMain(); if (root) return root; await new Promise((r) => setTimeout(r, 150)); }
   return null;
 }
 // Resolves with the first opened file that passes test (or null when the step ends first).
@@ -3489,7 +3594,32 @@ function aeTutOpened(app, ctx, test) {
   });
 }
 
-const AE_TUT_STEPS = ["capture", "money", "globe", "today", "calendar", "types", "privacy", "connections", "graph", "graph3d", "newtab", "settings"];
+// Opens Æther Loader's settings with one section unfolded and scrolled into view.
+function aeTutOpenSettings(app, S, sec) {
+  try {
+    if (sec) { const open = new Set(S.setOpenSecs || []); open.add(sec); S.setOpenSecs = [...open]; }
+    app.setting.open(); app.setting.openTabById("global-loader");
+    // Settings may be in its own window: look inside its container, not this page.
+    if (sec) setTimeout(() => (app.setting.containerEl?.querySelector(`.ae-set-sec[data-ae-sec="${sec}"]`) || document.querySelector(`.ae-set-sec[data-ae-sec="${sec}"]`))?.scrollIntoView({ block: "start" }), 500);
+  } catch (e) { console.warn("[ÆL] tutorial: settings:", e); }
+}
+// Is Settings open? Obsidian 1.16 opens it in its own pop-out window, so nothing appears on this page and a DOM check
+// never saw it (the Settings step waited forever; G-159). app.setting.isOpen is a plain boolean that follows it.
+function aeTutSettingsOpen(app) { const st = app.setting; return st?.isOpen === true || !!st?.containerEl?.isConnected; }
+// Resolves once Settings is closed (or the step ends).
+function aeTutSettingsClosed(app, c) {
+  return new Promise((res) => {
+    const iv = setInterval(() => { if (!aeTutSettingsOpen(app)) { clearInterval(iv); res(); } }, 300);
+    c.onEnd(() => { clearInterval(iv); res(); });
+  });
+}
+
+// Phones get two more steps, for the Æ and + buttons (b1u, G-159); Æ comes before Privacy, whose switch is in its pill.
+const AE_TUT_STEPS = (() => {
+  let mobile = false;
+  try { mobile = require("obsidian").Platform.isMobile; } catch (e) { /* desktop */ }
+  return ["capture", "money", "globe", ...(mobile ? ["omni"] : []), "today", "calendar", "types", ...(mobile ? ["plus"] : []), "privacy", "connections", "graph", "graph3d", "newtab", ...(mobile ? [] : ["statusbar"]), "settings"];
+})();
 
 // The steps run in order from the first one not done or skipped. A step that takes you off Main (Today, a type's
 // page, the graph) shows its "done" card there, then the tutorial reopens Main for the next one.
@@ -3498,32 +3628,177 @@ async function aeTutorialRun(plugin) {
   AETHER_RT.tutOn = true;
   const app = plugin.app, S = plugin.settings, still = aeReduceMotion();
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  if (!document.getElementById("ae-tut-css")) document.head.createEl("style", { attr: { id: "ae-tut-css" }, text: AE_TUT_CSS });
+  { const old = document.getElementById("ae-tut-css"); if (old) old.textContent = AE_TUT_CSS; else document.head.createEl("style", { attr: { id: "ae-tut-css" }, text: AE_TUT_CSS }); }
   S.tutorial = S.tutorial || {};
   S.tutorial.done = S.tutorial.done || {}; S.tutorial.skipped = S.tutorial.skipped || {};
   document.querySelectorAll(".ae-tut-pill").forEach((p) => p.remove());
+  // A plugin reload or update mid-tour leaves the old run's card, rings and veils on the page, wired to code that's
+  // gone (seen in G-159 testing: two cards stacked, the top one dead). Clear them first.
+  document.querySelectorAll(".ae-tut-card, .ae-tut-ring, .ae-tut-veil").forEach((e) => e.remove());
   const ring = document.body.createDiv({ cls: "ae-tut-ring" });
   const card = document.body.createDiv({ cls: "ae-tut-card" });
+  // Veils grey out and block everything the step doesn't point at, so nobody wanders off and throws the tour off its
+  // rails (b1u, G-159). A card can set free to let people try things (the graphs, the calendar).
+  // Everything outside the step is inert (b1u, G-159: a stray tap took people out of the tour).
+  const veil = document.body.createDiv({ cls: "ae-tut-veil" });
+  for (const ev of ["pointerdown", "click", "touchstart"]) veil.addEventListener(ev, (e) => { e.preventDefault(); e.stopPropagation(); }, { capture: true, passive: false });
+  const veils = [veil];
+  // Scrolling passes through to the pane underneath (b1u: Main locked while Types was on screen).
+  const scroller = (x, y) => {
+    veil.style.pointerEvents = "none";
+    let el = document.elementFromPoint(x, y);
+    veil.style.pointerEvents = "";
+    while (el && el !== document.body) { const cs = getComputedStyle(el); if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight) return el; el = el.parentElement; }
+    return document.querySelector(".mod-root .workspace-leaf.mod-active .view-content .markdown-preview-view, .mod-root .workspace-leaf.mod-active .cm-scroller");
+  };
+  veil.addEventListener("wheel", (e) => { const sc = scroller(e.clientX, e.clientY); if (sc) { sc.scrollBy({ top: e.deltaY, left: e.deltaX }); e.preventDefault(); } }, { passive: false });
+  let ty = null, tsc = null;
+  veil.addEventListener("touchstart", (e) => { const t = e.touches[0]; ty = t?.clientY ?? null; tsc = t ? scroller(t.clientX, t.clientY) : null; }, { capture: true, passive: true });
+  veil.addEventListener("touchmove", (e) => { const t = e.touches[0]; if (t && ty != null && tsc) { tsc.scrollBy({ top: ty - t.clientY }); ty = t.clientY; } e.preventDefault(); }, { passive: false });
+  const extra = [];
   aeLangAttrs(card);
-  let target = null, alive = true, raf = 0, skip = null, stop = false, ends = [];
+  let target = null, alive = true, raf = 0, skip = null, stop = false, ends = [], free = false, dock = false;
+  const mobile = require("obsidian").Platform.isMobile;
 
+  // The lowest y a card may reach. On phones the floating navbar, the Æ and + buttons and an unfolded toolbar pill
+  // own the bottom of the screen and covered the card's foot (G-159 walkthrough on the S23).
+  const floor = () => {
+    let y = innerHeight - 8;
+    if (!mobile) return y;
+    // With the keyboard up, cards sit above it and above Æ's toolbar (b1u, Capture 1/14, Æ 4/14). Android doesn't
+    // shrink the page or visualViewport for the keyboard; Obsidian sets --keyboard-height on body (measured: 303 px).
+    const kb = parseFloat(getComputedStyle(document.body).getPropertyValue("--keyboard-height")) || 0;
+    if (kb > 40 && document.body.classList.contains("ae-kb-open")) {
+      let ky = innerHeight - kb - 8;
+      for (const el of document.querySelectorAll(".toolbar-bar--mobile:not(.ae-folded), .toolbar-title-input")) {
+        const r = el.getBoundingClientRect();
+        if (r.height && r.bottom <= ky + 60 && r.top < ky && r.top > 60) ky = Math.min(ky, r.top - 10);
+      }
+      return ky;
+    }
+    for (const el of document.querySelectorAll(".mobile-navbar, .ae-omni-fab, .toolbar-bar--mobile:not(.ae-folded)")) {
+      if (!el.offsetParent && getComputedStyle(el).position !== "fixed") continue;
+      const r = el.getBoundingClientRect();
+      if (r.height && r.top > innerHeight * 0.5 && r.top < y) y = r.top - 10;
+    }
+    return y;
+  };
+  // The highest y a card may reach: below the phone's top bar (sidebar toggle, ⋮, right panel), which covered a
+  // card's first line on Today (G-159 mobile run). On desktop the tab bar is above any note, so 8 px will do.
+  const ceil = () => {
+    if (!mobile) return 8;
+    let y = 8;
+    for (const el of document.querySelectorAll(".workspace-leaf.mod-active .view-header, .mobile-toolbar, .workspace-drawer-header")) {
+      const r = el.getBoundingClientRect();
+      if (r.height && r.top < innerHeight * 0.3 && r.bottom > y) y = r.bottom + 8;
+    }
+    const safe = parseFloat(getComputedStyle(document.body).getPropertyValue("--safe-area-inset-top")) || 0;
+    return Math.max(y, safe + 8);
+  };
+  const clampBox = (r) => { const x = Math.max(2, r[0]), y = Math.max(2, r[1]); return [x, y, Math.min(innerWidth - 2, r[0] + r[2]) - x, Math.min(innerHeight - 2, r[1] + r[3]) - y]; };
+  const box = (el, v, r) => Object.assign(el.style, { display: "", left: r[0] + "px", top: r[1] + "px", width: Math.max(0, r[2]) + "px", height: Math.max(0, r[3]) + "px", visibility: v });
   const place = () => {
     if (!alive) return;
-    const t = typeof target === "function" ? target() : target;
-    if (t && t.isConnected && t.offsetParent) {
-      const r = t.getBoundingClientRect(), pad = 6;
-      ring.style.display = "";
-      Object.assign(ring.style, { left: r.left - pad + "px", top: r.top - pad + "px", width: r.width + pad * 2 + "px", height: r.height + pad * 2 + "px" });
-      const ch = card.offsetHeight || 140, below = r.bottom + 14;
-      card.style.top = (below + ch < innerHeight ? below : Math.max(8, r.top - ch - 14)) + "px";
-      card.style.left = Math.max(16, Math.min(r.left, innerWidth - card.offsetWidth - 16)) + "px";
+    // An open dialog (Obsidian's or Æther's own) comes first: card, rings and veils step aside until it closes.
+    // So does the phone's tab switcher: the card and ring floated over it, ringing nothing (b1u, phone Graph). The
+    // step comes back, target found afresh, when it closes.
+    const modal = !!document.querySelector(".modal-container") || !!aeTutSeen(document.querySelector(".mobile-tab-switcher"));
+    const vis = modal ? "hidden" : "";
+    ring.style.visibility = vis;
+    card.style.visibility = modal || !card.childElementCount ? "hidden" : "";   // empty between steps: no stale flash
+    let list = [];
+    try { const v = typeof target === "function" ? target() : target; list = (Array.isArray(v) ? v : [v]).filter((t) => { if (!t || !t.isConnected) return false; const r = t.getBoundingClientRect(); return r.width > 0 && r.height > 0; }); } catch (e) { list = []; }
+    // A panel the ringed control opened (quick links, properties, the calendar sheet): the card shrinks to a strip on
+    // the free edge and the veil steps aside, so you can see and use what you opened (b1u, phone 4/14).
+    const panel = [...document.querySelectorAll(".toolbar-drawer:not(.toolbar-drawer--hidden), .toolbar-fm-sheet, .toolbar-fm-popup, .toolbar-cal-sheet:not(.toolbar-cal-sheet--hidden)")].find((x) => aeTutSeen(x));
+    card.toggleClass("ae-tut-min", !!panel);
+    const ch = card.offsetHeight || 140, cw = card.offsetWidth || 360, low = floor(), top = ceil(), pad = 6;
+    while (extra.length < Math.max(0, list.length - 1)) extra.push(document.body.createDiv({ cls: "ae-tut-ring" }));
+    extra.forEach((e, i) => { const t = list[i + 1]; if (!t) { e.style.display = "none"; return; } const r = t.getBoundingClientRect(); e.toggleClass("is-turn", ring.hasClass("is-turn")); box(e, vis, clampBox([r.left - pad, r.top - pad, r.width + pad * 2, r.height + pad * 2])); });
+    let hole = null;
+    if (panel) {
+      const pr = panel.getBoundingClientRect();
+      card.style.left = Math.max(16, (innerWidth - cw) / 2) + "px";
+      card.style.top = (pr.top - top > low - pr.bottom ? top : Math.max(top, low - ch)) + "px";
+      veil.style.display = "none";
+      raf = requestAnimationFrame(place);   // keep watching: the card comes back in full when the panel closes
+      return;
+    }
+    const pane = dock ? (list[0]?.closest(".workspace-leaf") || document.querySelector(".workspace-split.mod-root .workspace-leaf.mod-active")) : null;
+    card.style.maxWidth = "";
+    if (list.length) {
+      const r = list[0].getBoundingClientRect();
+      box(ring, vis, clampBox([r.left - pad, r.top - pad, r.width + pad * 2, r.height + pad * 2]));
+      if (list.length === 1) hole = { l: r.left - pad, t: r.top - pad, r: r.right + pad, b: r.bottom + pad };
+    }
+    if (pane) {
+      const vc = (pane.querySelector(".view-content") || pane).getBoundingClientRect();
+      const col = [...pane.querySelectorAll(".graph-controls, .ae-graph-layout")].map((x) => x.getBoundingClientRect()).filter((x) => x.width > 0);
+      const right = Math.min(vc.right, ...col.map((x) => x.left)) - 10;
+      const left = Math.max(8, vc.left + 10);
+      card.style.maxWidth = Math.min(360, Math.max(180, right - left)) + "px";
+      if (!list.length) ring.style.display = "none";
+      card.style.left = left + "px";
+      card.style.top = Math.max(top, vc.top + 10) + "px";
+    } else if (list.length) {
+      // The union of every ringed target: the card avoids all of them (b1u: the title beat covered the title).
+      const rs = list.map((t) => t.getBoundingClientRect());
+      const r = { left: Math.min(...rs.map((x) => x.left)), top: Math.min(...rs.map((x) => x.top)), right: Math.max(...rs.map((x) => x.right)), bottom: Math.max(...rs.map((x) => x.bottom)) };
+      r.width = r.right - r.left; r.height = r.bottom - r.top;
+      box(ring, vis, clampBox([r.left - pad, r.top - pad, r.width + pad * 2, r.height + pad * 2]));
+      if (list.length === 1) hole = { l: r.left - pad, t: r.top - pad, r: r.right + pad, b: r.bottom + pad };
+      // Beside what it points at, centred on it, never on top of it: below if it fits, else above.
+      const below = r.bottom + 14, above = r.top - ch - 14;
+      if (below + ch < low || above >= top) {
+        card.style.top = (below + ch < low ? below : above) + "px";
+        card.style.left = Math.max(16, Math.min(r.left + r.width / 2 - cw / 2, innerWidth - cw - 16)) + "px";
+      } else {
+        const left = r.left - cw - 14 >= 16 ? r.left - cw - 14 : Math.min(r.right + 14, innerWidth - cw - 16);
+        card.style.left = left + "px";
+        card.style.top = Math.max(top, Math.min(r.top + r.height / 2 - ch / 2, low - ch)) + "px";
+      }
     } else {
       ring.style.display = "none";
-      card.style.top = Math.max(16, innerHeight - (card.offsetHeight || 140) - 72) + "px";
-      card.style.left = Math.max(16, (innerWidth - (card.offsetWidth || 360)) / 2) + "px";
+      // Centred on the note pane you're looking at, not the window (b1u: a right sidebar pushed it off-centre).
+      const pane = (document.querySelector(".workspace-split.mod-root .workspace-leaf.mod-active") || document.querySelector(".workspace-split.mod-root") || document.body).getBoundingClientRect();
+      card.style.top = Math.max(top, low - ch - (mobile ? 0 : 64)) + "px";
+      card.style.left = Math.max(16, Math.min(pane.left + pane.width / 2 - cw / 2, innerWidth - cw - 16)) + "px";
+    }
+    const W = innerWidth, H = innerHeight;
+    void hole;
+    if (modal || !card.childElementCount || (target && !list.length && !free)) veil.style.display = "none";
+    else {
+      // Holes: each ringed target; on a free card, the whole pane being tried (the graph, the calendar) instead.
+      const holes = list.map((t) => { const r = t.getBoundingClientRect(); return [r.left - pad, r.top - pad, r.width + pad * 2, r.height + pad * 2]; });
+      if (free) {
+        const leaf = list[0]?.closest(".workspace-leaf") || document.querySelector(".workspace-split.mod-root .workspace-leaf.mod-active");
+        const r = (leaf?.querySelector(".view-content") || leaf)?.getBoundingClientRect();
+        if (r) holes.push([r.left, r.top, r.width, r.height]);
+      }
+      // The window's own buttons (minimize, maximize, close) always stay usable.
+      for (const w of document.querySelectorAll(".titlebar-button-container")) { const r = w.getBoundingClientRect(); if (r.width) holes.push([r.left, r.top, r.width, r.height]); }
+      // Merge overlapping holes: with even-odd, two overlapping holes cancel, so a ringed target inside a free pane
+      // (the scratchpad tab, the graph switch) was veiled again and every click on it was swallowed (G-159).
+      const merged = [];
+      for (let [x, y, w, h] of holes) {
+        for (let k = 0; k < merged.length; ) {
+          const [mx, my, mw, mh] = merged[k];
+          if (x < mx + mw && mx < x + w && y < my + mh && my < y + h) {
+            const nx = Math.min(x, mx), ny = Math.min(y, my);
+            w = Math.max(x + w, mx + mw) - nx; h = Math.max(y + h, my + mh) - ny; x = nx; y = ny;
+            merged.splice(k, 1); k = 0;
+          } else k++;
+        }
+        merged.push([x, y, w, h]);
+      }
+      holes.length = 0; holes.push(...merged);
+      const d = `M0 0H${W}V${H}H0Z` + holes.map(([x, y, w, h]) => `M${x} ${y}h${w}v${h}h${-w}Z`).join("");
+      veil.style.display = "block";   // "" falls back to the stylesheet's display:none
+      veil.style.clipPath = `path(evenodd, "${d}")`;
     }
     raf = requestAnimationFrame(place);
   };
+  const noModal = async () => { while (alive && document.querySelector(".modal-container")) await sleep(200); };
   const onKey = (e) => {
     if (e.key !== "Escape" || !skip || document.querySelector(".modal-container")) return;
     e.preventDefault(); skip();
@@ -3531,30 +3806,71 @@ async function aeTutorialRun(plugin) {
   document.addEventListener("keydown", onKey, true);
   place();
 
-  const show = (n, title, body, turn) => {
+  const show = (n, title, body, turn, opts) => {
+    free = !!opts?.free; dock = !!opts?.dock; card.toggleClass("ae-tut-dock", dock);
     card.empty(); card.toggleClass("is-turn", !!turn); ring.toggleClass("is-turn", !!turn);
     if (!still) { card.style.transition = "none"; card.style.opacity = "0"; requestAnimationFrame(() => { card.style.transition = "opacity .22s ease"; card.style.opacity = "1"; }); }
     card.createEl("h4", { text: n ? `${title} · ${n}/${AE_TUT_STEPS.length}` : title });
     body(card);
     const foot = card.createDiv({ cls: "ae-tut-skip" });
-    foot.createSpan({ text: aeT("tut.skip") + " · " });
+    // Phones have no Esc: a Skip link instead.
+    if (mobile) {
+      const k = foot.createEl("a", { text: aeT("tut.skipTap"), attr: { href: "#" } });
+      k.addEventListener("click", (e) => { e.preventDefault(); skip?.(); });
+      foot.createSpan({ text: " · " });
+    } else foot.createSpan({ text: aeT("tut.skip") + " · " });
     const s = foot.createEl("a", { text: aeT("tut.stop"), attr: { href: "#" } });
     s.addEventListener("click", (e) => { e.preventDefault(); stop = true; skip?.(); });
+    holdBtn();
+  };
+  // A "done" card waits for Next. It used to move on by itself after 2-4.5 s, which read as rushed and skipped
+  // cards people hadn't finished reading (b1u, G-159).
+  // While a hold is pending, every card drawn gets its Next (holdBtn, called from show): a beat redrawn after the Æ
+  // toolbar folded and reopened lost its button, and the tour was stuck (b1u, Tour Test 5).
+  let holdRes = null;
+  const holdBtn = () => {
+    if (!holdRes) return;
+    const done = holdRes;
+    card.createDiv({ cls: "ae-tut-row" }).createEl("button", { cls: "mod-cta", text: aeT("tut.next") }).addEventListener("click", done);
   };
   const hold = () => new Promise((res) => {
-    const words = (card.innerText || "").length;
-    const t = setTimeout(res, Math.max(1800, Math.min(4500, words * 45)));
-    const r = card.createDiv({ cls: "ae-tut-row" });
-    r.createEl("button", { text: aeT("tut.next") }).addEventListener("click", () => { clearTimeout(t); res(); });
-    ends.push(() => { clearTimeout(t); res(); });
+    holdRes = () => { holdRes = null; res(); };
+    holdBtn();
+    ends.push(() => { if (holdRes) holdRes(); });
   });
   const key = (c, text, k) => { const d = c.createDiv({ text }); d.createSpan({ cls: "ae-tut-key", text: k }); return d; };
-  const ctx = (root, n) => ({
-    root, n, app, still, sleep, show: (t, b, turn) => show(n, t, b, turn), key,
-    target: (t) => { target = t; const el = typeof t === "function" ? t() : t; el?.scrollIntoView?.({ block: "center", behavior: still ? "auto" : "smooth" }); },
-    onEnd: (fn) => ends.push(fn),
-    live: () => alive && !stop,
-  });
+  // Each step gets its own token: skipping ends that step's work too. Before, Esc only ended the race and the
+  // skipped step kept typing, filing and drawing its cards over the next one. root is looked up fresh, because
+  // leaving Main and coming back rebuilds it and a held reference pointed at the old, detached copy.
+  const ctx = (n) => {
+    const tok = { on: true };
+    ends.push(() => { tok.on = false; });
+    return {
+      get root() { return aeTutFindMain() || null; }, n, app, still, sleep, mobile, noModal,
+      show: (t, b, turn, opts) => { if (tok.on) show(n, t, b, turn, opts); }, key,
+      // Scrolls the target into view once it exists (up to 3 s): late-drawn targets such as Main's type chips were
+      // set before they rendered, so nothing scrolled and they sat below the fold (b1u, phone Types 7/14).
+      target: (t) => {
+        if (!tok.on) return; target = t;
+        const find = () => { const v = typeof t === "function" ? t() : t; return Array.isArray(v) ? v.find(Boolean) : v; };
+        // Checked for 3 s, not once: on the phone Main redrew just after the scroll and the chips fell back below the
+        // fold (b1u, Types 7/14). At most three scrolls, so the user's own scrolling afterwards is left alone.
+        let n = 0, scrolls = 0;
+        const go = () => {
+          if (!tok.on || target !== t) return;
+          const el = find();
+          if (el?.scrollIntoView && el.isConnected) {
+            const r = el.getBoundingClientRect();
+            if (r.height && (r.top < 60 || r.bottom > innerHeight - 120) && scrolls < 3) { scrolls++; el.scrollIntoView({ block: "center", behavior: "auto" }); }
+          }
+          if (++n < 15) setTimeout(go, 200);
+        };
+        go();
+      },
+      onEnd: (fn) => ends.push(fn),
+      live: () => alive && !stop && tok.on,
+    };
+  };
 
   const next = (c, d) => new Promise((res) => {
     const r = d.createDiv({ cls: "ae-tut-row" });
@@ -3565,13 +3881,14 @@ async function aeTutorialRun(plugin) {
     const ref = app.workspace.on("active-leaf-change", (leaf) => { if (leaf?.view?.getViewType?.() === type) res(true); });
     c.onEnd(() => { app.workspace.offref(ref); res(false); });
   });
-  const tileBy = (c, label) => () => [...c.root.querySelectorAll(".ae-main-tile")].find((b) => b.querySelector(".ae-main-tile-top b")?.textContent.trim() === label);
+  const tileBy = (c, label) => () => [...(c.root?.querySelectorAll(".ae-main-tile") || [])].find((b) => b.querySelector(".ae-main-tile-top b")?.textContent.trim() === label);
   const steps = {
     // 2. Money: the same box logs spending and income from a signed amount.
     async money(c) {
       const C = c.root.__aeCap;
       c.target(C.cap);
-      c.onEnd(() => { C.cap.__aeOnFiled = null; C.hintRun(); });
+      // A skip mid-demo leaves no half-typed demo text behind.
+      c.onEnd(() => { C.cap.__aeOnFiled = null; C.cap.__aeTutDemo = false; if (C.input.value && (aeT("tut.cap.demo").startsWith(C.input.value) || aeT("tut.money.demo").startsWith(C.input.value))) C.input.value = ""; C.hintRun(); });
       c.show(aeT("tut.money.title"), (d) => d.createDiv({ text: aeT("tut.money.watch") }));
       C.hintStop(); C.input.placeholder = ""; C.input.value = "";
       await sleep(still ? 300 : 900);
@@ -3598,92 +3915,138 @@ async function aeTutorialRun(plugin) {
     },
     // 3. The globe: Main's sky, map and weather (look only).
     async globe(c) {
-      c.target(() => c.root.querySelector(".ae-main-hero") || c.root.querySelector(".ae-topo"));
+      // The map and VPN questions wait until the tour ends (aeTutAskHeld); this card only says they're coming.
+      c.target(() => c.root?.querySelector(".ae-main-hero") || c.root?.querySelector(".ae-topo"));
       let go;
       c.show(aeT("tut.globe.title"), (d) => { d.createDiv({ text: aeT("tut.globe.watch") }); go = next(c, d); });
       await go;
-      if (!c.live()) return;
-      // The two questions held back on first open, asked here where they make sense.
-      S.tutorial.done.globe = true;
-      try {
-        if (S.mapFetch === "ask") await aeMapConsent(app, true);
-        await aeVpnAsk(app, true);
-      } catch (e) { console.warn("[ÆL] tutorial: map questions:", e); }
-      AETHER_RT.refreshMain?.(true);
       return c.live() ? true : undefined;
     },
-    // 5. Calendar: open it from its tile.
+    // 5. Calendar: open it from its tile, learn its moves, then (optionally) set up sync (b1u: the tour should walk
+    // through sync too; the devlog promised it).
     async calendar(c) {
       c.target(tileBy(c, aeT("main.tile.calendar")));
       await sleep(still ? 0 : 450);
       c.show(aeT("tut.cal.title"), (d) => d.createDiv({ text: aeT("tut.cal.watch") }), true);
       const f = await aeTutOpened(app, c, (x) => x.path === "Calendar.md");
       if (!f || !c.live()) return;
-      c.target(null);
-      c.show(aeT("tut.cal.title"), (d) => d.createDiv({ text: aeT("tut.cal.done") }));
+      // Rings on what the card names (the view switch, today), and free so a day can be clicked (b1u, G-159).
+      c.target(() => [aeTutSeenAll(".toolbar-cal-tabs"), aeTutSeenAll(".aether-cal-cell.is-today")].filter(Boolean));
+      c.show(aeT("tut.cal.title"), (d) => d.createDiv({ text: aeT(c.mobile ? "tut.cal.doneMobile" : "tut.cal.done") }), false, { free: true });
       await hold();
-      return true;
+      if (!c.live()) return;
+      let choice;
+      c.show(aeT("tut.cal.syncTitle"), (d) => {
+        d.createDiv({ text: aeT("tut.cal.sync") });
+        const r = d.createDiv({ cls: "ae-tut-row" });
+        choice = new Promise((res) => {
+          r.createEl("button", { text: aeT("tut.cal.syncLater") }).addEventListener("click", () => res(false));
+          r.createEl("button", { cls: "mod-cta", text: aeT("tut.cal.syncNow") }).addEventListener("click", () => res(true));
+          c.onEnd(() => res(false));
+        });
+      });
+      if (!(await choice) || !c.live()) return c.live() ? true : undefined;
+      aeTutOpenSettings(app, S, "calsync");
+      c.show(aeT("tut.cal.syncTitle"), (d) => d.createDiv({ text: aeT("tut.cal.syncOpen") }));
+      await aeTutSettingsClosed(app, c);
+      return c.live() ? true : undefined;
     },
-    // 9. The 3D graph (desktop only; skipped on the phone).
+    // 10. The 3D graph, on both platforms (b1u: show around everything Æther adds). Not now passes it over.
     async graph3d(c) {
-      if (require("obsidian").Platform.isMobile || !app.plugins.enabledPlugins.has("aether-graph-3d")) return true;
+      if (!app.plugins.enabledPlugins.has("aether-graph-3d")) return true;
       c.target(null);
       c.show(aeT("tut.g3d.title"), (d) => {
-        d.createDiv({ text: aeT("tut.g3d.watch") });
+        d.createDiv({ text: aeT(c.mobile ? "tut.g3d.watchMobile" : "tut.g3d.watch") });
         const r = d.createDiv({ cls: "ae-tut-row" });
-        r.createEl("button", { text: aeT("tut.g3d.open") }).addEventListener("click", () => app.commands.executeCommandById("aether-graph-3d:open"));
-      }, true);
-      if (!(await waitLeaf(c, "aether-graph-3d")) || !c.live()) return;
-      c.show(aeT("tut.g3d.title"), (d) => d.createDiv({ text: aeT("tut.g3d.done") }));
+        r.createEl("button", { text: aeT("tut.g3d.later") }).addEventListener("click", () => skip?.());
+        // A new tab beside the graph: the plugin's own open() reveals the 3D graph already docked in the sidebar.
+        r.createEl("button", { cls: "mod-cta", text: aeT("tut.g3d.open") }).addEventListener("click", async () => {
+          // The plugin's commands act on its first 3D view, so a tab opened beside a docked one closes when the step ends.
+          try {
+            const docked = app.workspace.getLeavesOfType("aether-graph-3d").some((x) => x.getRoot() !== app.workspace.rootSplit);
+            const ws = app.workspace;
+            if (c.mobile) { try { ws.leftSplit?.collapse?.(); ws.rightSplit?.collapse?.(); } catch (e) { /* drawers stay */ } }
+            // In the main area: a new tab goes beside the active leaf, so make that a main-pane one first.
+            const here = ws.getMostRecentLeaf?.(ws.rootSplit); if (here) ws.setActiveLeaf(here, { focus: false });
+            const l = ws.getLeaf("tab"); await l.setViewState({ type: "aether-graph-3d", active: true }); ws.setActiveLeaf(l, { focus: true });
+            if (docked) c.onEnd(() => { try { l.detach(); } catch (e) { /* closed already */ } });
+          }
+          catch (e) { app.commands.executeCommandById("aether-graph-3d:open"); }
+          setTimeout(() => opened3d?.(true), 700);
+        });
+      }, true, { dock: true });
+      // The 3D graph may already sit in the sidebar (it opens there on fresh installs), so opening it can just reveal
+      // it without changing the active tab: the button and the ringed ribbon icon finish the step too.
+      let opened3d = null;
+      const rib = aeTutSeenAll('.side-dock-ribbon-action[aria-label="Open 3D graph"]');
+      const onRib = () => setTimeout(() => opened3d?.(true), 700);
+      rib?.addEventListener("click", onRib);
+      c.onEnd(() => rib?.removeEventListener("click", onRib));
+      const ok3d = await Promise.race([waitLeaf(c, "aether-graph-3d"), new Promise((res) => { opened3d = res; c.onEnd(() => res(false)); })]);
+      if (!ok3d || !c.live()) return;
+      c.target(() => aeTutSeenAll(".workspace-leaf.mod-active .ae-graph-layout") || aeTutSeenAll(".mod-root .ae-graph-layout"));   // after a flip rebuilds the view, any visible switch in the main area
+      c.show(aeT("tut.g3d.title"), (d) => {
+        d.createDiv({ text: aeT(c.mobile ? "tut.g3d.doneMobile" : "tut.g3d.done") });
+        d.createDiv({ cls: "ae-tut-note", text: aeT("tut.g3d.fly") });
+      }, false, { free: true, dock: true });
       await hold();
       return true;
     },
-    // 10. A new tab shows the lens.
+    // 11. A new tab shows the lens.
     async newtab(c) {
-      c.target(() => document.querySelector(".workspace-tab-header-new-tab") || document.querySelector(".mod-root .workspace-tab-header-container"));
+      c.target(() => aeTutSeenAll(".mod-root .workspace-tab-header-new-tab") || aeTutSeenAll(".workspace-tab-header-new-tab"));
       c.show(aeT("tut.tab.title"), (d) => {
-        key(d, aeT("tut.tab.watch"), require("obsidian").Platform.isMacOS ? "⌘ T" : "Ctrl T");
+        if (c.mobile) d.createDiv({ text: aeT("tut.tab.watchMobile") });
+        else key(d, aeT("tut.tab.watch"), require("obsidian").Platform.isMacOS ? "⌘ T" : "Ctrl T");
         const r = d.createDiv({ cls: "ae-tut-row" });
-        r.createEl("button", { text: aeT("tut.tab.open") }).addEventListener("click", () => app.workspace.getLeaf("tab"));
+        r.createEl("button", { cls: "mod-cta", text: aeT("tut.tab.open") }).addEventListener("click", () => app.workspace.getLeaf("tab"));
       }, true);
       if (!(await waitLeaf(c, "empty")) || !c.live()) return;
       c.target(null);
-      c.show(aeT("tut.tab.title"), (d) => d.createDiv({ text: aeT("tut.tab.done") }));
+      c.show(aeT("tut.tab.title"), (d) => d.createDiv({ text: aeT("tut.tab.done") }), false, { free: true });
       await hold();
       return true;
+    },
+    // Desktop: the status bar's window button (opacity steps, always on top) and the goal ticker (b1u: the tour never
+    // showed where opacity is or how to turn the ticker on).
+    async statusbar(c) {
+      const win = () => aeTutSeenAll(".aether-window-statusbar"), tick = () => aeTutSeenAll(".ae-ticker");
+      c.target(() => [win(), tick()].filter(Boolean));
+      let go;
+      c.show(aeT("tut.sb.title"), (d) => {
+        d.createDiv({ text: aeT(win() ? "tut.sb.window" : "tut.sb.windowOff") });
+        d.createDiv({ cls: "ae-tut-note", text: aeT(tick() ? "tut.sb.tickerOn" : "tut.sb.ticker") });
+        go = next(c, d);
+      }, true);
+      await go;
+      return c.live() ? true : undefined;
     },
     // 11. Settings: where the look, region, accessibility and graph live.
     async settings(c) {
       const st = app.setting;
-      const own = (k) => Object.prototype.hasOwnProperty.call(st, k);
-      const had = { onOpen: own("onOpen") && st.onOpen, onClose: own("onClose") && st.onClose };
-      const base = { onOpen: st.onOpen, onClose: st.onClose };
-      let opened, closed;
-      const pOpen = new Promise((r) => { opened = r; }), pClose = new Promise((r) => { closed = r; });
-      st.onOpen = function (...a) { try { return base.onOpen?.apply(this, a); } finally { opened(); } };
-      st.onClose = function (...a) { try { return base.onClose?.apply(this, a); } finally { closed(); } };
-      c.onEnd(() => {
-        for (const k of ["onOpen", "onClose"]) { if (had[k]) st[k] = had[k]; else delete st[k]; }
-        opened(); closed();
-      });
-      c.target(() => document.querySelector(".side-dock-ribbon .side-dock-settings") || document.querySelector(".workspace-drawer-vault-actions .clickable-icon:last-child"));
+      // The gear sits by the vault name in Obsidian 1.16; the old ribbon target pointed at an empty strip.
+      c.target(() => aeTutSeenAll(".workspace-sidedock-vault-profile .workspace-drawer-vault-actions .clickable-icon:last-child") || aeTutSeenAll(".side-dock-settings .clickable-icon") || aeTutSeenAll(".workspace-drawer-vault-actions .clickable-icon:last-child"));
       c.show(aeT("tut.set.title"), (d) => {
         d.createDiv({ text: aeT("tut.set.watch") });
+        d.createDiv({ cls: "ae-tut-note", text: aeT("tut.set.done") });
         const r = d.createDiv({ cls: "ae-tut-row" });
-        r.createEl("button", { text: aeT("tut.set.open") }).addEventListener("click", () => { st.open(); st.openTabById("global-loader"); });
+        r.createEl("button", { cls: "mod-cta", text: aeT("tut.set.open") }).addEventListener("click", () => { st.open(); st.openTabById("global-loader"); });
       }, true);
-      await pOpen;
+      // Watch the dialog itself: hooking st.onOpen missed the first open, so Settings had to be opened twice and
+      // closing it didn't carry the tour on (b1u, G-159).
+      const isOpen = () => aeTutSettingsOpen(app);
+      await new Promise((res) => { const iv = setInterval(() => { if (isOpen()) { clearInterval(iv); res(); } }, 200); c.onEnd(() => { clearInterval(iv); res(); }); });
       if (!c.live()) return;
       c.target(null);
-      c.show(aeT("tut.set.title"), (d) => d.createDiv({ text: aeT("tut.set.done") }));
-      await pClose;
+      await aeTutSettingsClosed(app, c);
       return c.live() ? true : undefined;
     },
     // 1. Capture: the Loader types a thought and files it, then you file your own.
     async capture(c) {
       const C = c.root.__aeCap;
       c.target(C.cap);
-      c.onEnd(() => { C.cap.__aeOnFiled = null; C.hintRun(); });
+      // A skip mid-demo leaves no half-typed demo text behind.
+      c.onEnd(() => { C.cap.__aeOnFiled = null; C.cap.__aeTutDemo = false; if (C.input.value && (aeT("tut.cap.demo").startsWith(C.input.value) || aeT("tut.money.demo").startsWith(C.input.value))) C.input.value = ""; C.hintRun(); });
       c.show(aeT("tut.cap.title"), (d) => d.createDiv({ text: aeT("tut.cap.watch") }));
       C.hintStop(); C.input.placeholder = ""; C.input.value = "";
       await sleep(still ? 300 : 900);
@@ -3709,34 +4072,47 @@ async function aeTutorialRun(plugin) {
       C.capNote.addClass("ae-tut-glow"); setTimeout(() => C.capNote.removeClass("ae-tut-glow"), 1700);
       await sleep(still ? 400 : 1100);
       if (!c.live()) return;
-      c.show(aeT("tut.cap.title"), (d) => key(d, aeT("tut.cap.turn"), "Enter"), true);
+      c.show(aeT("tut.cap.title"), (d) => key(d, aeT(c.mobile ? "tut.cap.turnMobile" : "tut.cap.turn"), c.mobile ? aeT("tut.cap.btn") : "Enter"), true);
       C.input.focus();
-      await new Promise((res) => { C.cap.__aeOnFiled = (_f, demo, kind) => { if (!demo && kind !== "money") res(); }; c.onEnd(res); });
+      // Anything you file counts. A money entry used to be ignored without a word, so the step looked stuck (b1u's
+      // first try on the phone was "-12 Test").
+      let kindFiled = null;
+      await new Promise((res) => { C.cap.__aeOnFiled = (_f, demo, kind) => { if (!demo) { kindFiled = kind; res(); } }; c.onEnd(res); });
       if (!c.live()) return;
-      c.show(aeT("tut.cap.title"), (d) => d.createDiv({ text: aeT("tut.cap.done") }));
+      c.show(aeT("tut.cap.title"), (d) => d.createDiv({ text: aeT(kindFiled === "money" ? "tut.cap.doneMoney" : "tut.cap.done") }));
       await hold();
       return true;
     },
     // 2. Today: the tile glows; you open today's note.
     async today(c) {
-      const tileEl = () => [...c.root.querySelectorAll(".ae-main-tile")].find((b) => b.querySelector(".ae-main-tile-top b")?.textContent.trim() === aeT("main.tile.today"));
+      const tileEl = () => [...(c.root?.querySelectorAll(".ae-main-tile") || [])].find((b) => b.querySelector(".ae-main-tile-top b")?.textContent.trim() === aeT("main.tile.today"));
       c.target(tileEl);
       await sleep(still ? 0 : 450);
-      c.show(aeT("tut.today.title"), (d) => d.createDiv({ text: aeT("tut.today.watch") }), true);
+      c.show(aeT("tut.today.title"), (d) => d.createDiv({ text: aeT(c.mobile ? "tut.today.watchMobile" : "tut.today.watch") }), true);
       const today = dailyPath(new Date());
       const f = await aeTutOpened(app, c, (x) => (today ? x.path === today + ".md" || x.path === today : x.path.startsWith(CONFIG.DAILY_NOTE_ROOT + "/")));
       if (!f || !c.live()) return;
-      c.target(null);
-      c.show(aeT("tut.today.title"), (d) => d.createDiv({ text: aeT("tut.today.done") }));
+      // Ring the scratchpad the card talks about: its tab, or the open rail (it can start open; b1u, G-159).
+      await sleep(500);
+      const rail = () => aeTutSeenAll(".workspace-leaf.mod-active .ae-scratch");
+      const open = !!document.querySelector(".workspace-leaf.mod-active.ae-scratch-open, .workspace-leaf.mod-active .ae-scratch-open");
+      c.target(() => (open ? rail() : aeTutSeenAll(".workspace-leaf.mod-active .ae-scratch-tab") || rail()));
+      c.show(aeT("tut.today.title"), (d) => {
+        d.createDiv({ text: aeT("tut.today.done") });
+        d.createDiv({ cls: "ae-tut-note", text: aeT(c.mobile ? "tut.today.scratchMobile" : open ? "tut.today.scratchOpen" : "tut.today.scratch") });
+      }, false, { free: true });
       await hold();
       return true;
     },
     // 3. Types: each type's chip lights in turn; you open one type's page.
     async types(c) {
-      const row = () => c.root.querySelector(".ae-main-chips");
+      const row = () => c.root?.querySelector(".ae-main-chips");
       c.target(row);
-      c.show(aeT("tut.types.title"), (d) => d.createDiv({ text: aeT("tut.types.watch") }));
+      // Read first, then your turn: it moved on by itself before people had read it (b1u, G-159).
+      let go;
+      c.show(aeT("tut.types.title"), (d) => { d.createDiv({ text: aeT("tut.types.watch") }); go = next(c, d); });
       if (!still) for (const chip of row()?.querySelectorAll(".ae-main-chip") || []) { if (!c.live()) return; chip.addClass("ae-tut-glow"); await sleep(260); chip.removeClass("ae-tut-glow"); }
+      await go;
       if (!c.live()) return;
       c.show(aeT("tut.types.title"), (d) => d.createDiv({ text: aeT("tut.types.turn") }), true);
       const f = await aeTutOpened(app, c, (x) => /\/LandingPages\//.test(x.path) || / Landing\.md$/.test(x.path));
@@ -3746,44 +4122,136 @@ async function aeTutorialRun(plugin) {
       await hold();
       return true;
     },
-    // 7. Privacy: on the real control (b1u 2026-12-05: "the tutorial should indicate the actual button").
+    // 7. Privacy: on the real control (b1u 2026-12-05: "the tutorial should indicate the actual button"). That's the
+    // toolbar's access switch; properties are folded away behind the toolbar's chevron, so ringing the access field
+    // pointed at nothing (G-159). On phones the switch lives in the Æ pill, unfolded first.
     async privacy(c) {
       c.target(null);
       let f = null;
       try {
         const path = await createNoteFromTemplate(app, "capture", aeT("tut.priv.note"));
         f = path && app.vault.getAbstractFileByPath(path);
-        if (f) await app.fileManager.processFrontMatter(f, (fm) => { fm.tutorial = true; fm.access = "local"; });
+        if (f) {
+          await app.vault.process(f, (d) => d.replace(/\s*$/, "\n") + aeT("tut.priv.body") + "\n");
+          await app.fileManager.processFrontMatter(f, (fm) => { fm.tutorial = true; fm.access = "local"; });
+        }
       } catch (e) { console.warn("[ÆL] tutorial: privacy note failed:", e); }
       if (!f) return true;
       const level = () => String(app.metadataCache.getFileCache(f)?.frontmatter?.access || "local");
-      try { await app.workspace.getLeaf(false).openFile(f, { state: { mode: "preview" } }); } catch (e) { /* stays on Main */ }
-      await sleep(600);
-      const field = () => {
+      // In the main pane (getLeaf(false) reuses the active leaf, which on a phone can be a drawer's).
+      try {
+        const ws = app.workspace;
+        let leaf = ws.getMostRecentLeaf?.(ws.rootSplit) || null;
+        if (!leaf) ws.iterateRootLeaves((l) => { if (!leaf) leaf = l; });
+        leaf = leaf || ws.getLeaf("tab");
+        await leaf.openFile(f, { state: { mode: "preview" } }); ws.setActiveLeaf(leaf, { focus: true });
+      } catch (e) { /* stays on Main */ }
+      await sleep(700);
+      const leafEl = () => {
         const v = app.workspace.getActiveViewOfType(require("obsidian").MarkdownView);
-        return v?.file === f ? v.containerEl.querySelector('.metadata-property[data-property-key="access"]') : null;
+        return v?.file === f ? v.leaf.containerEl : null;   // the toolbar sits on the leaf, outside the view's own element
       };
-      const real = !!field();
-      c.target(real ? field : null);
-      c.show(aeT("tut.priv.title"), (d) => d.createDiv({ text: aeT("tut.priv.watch") }));
-      await sleep(still ? 600 : 1800);
+      // Sizes, not offsetParent: the Æ button is fixed-position, so the old check never saw it and the phone skipped
+      // straight to ringing a folded, invisible switch (G-159 mobile run). On phones the switch counts only once the
+      // Æ pill is unfolded.
+      const sw = () => [...(leafEl()?.querySelectorAll(".toolbar-access-switch") || [])].find((x) => aeTutSeen(x) && !x.closest(".toolbar-bar--mobile.ae-folded")) || null;
+      const fab = () => aeTutSeen(leafEl()?.querySelector(".ae-omni-fab")) || aeTutSeenAll(".ae-omni-fab");
+      let go; c.show(aeT("tut.priv.title"), (d) => { d.createDiv({ text: aeT("tut.priv.watch") }); go = next(c, d); });
+      await go;
       if (!c.live()) return;
       await app.fileManager.processFrontMatter(f, (fm) => { fm.access = "cloud"; });
-      await sleep(200);
+      await sleep(300);
+      // Phones: unfold the pill with Æ first.
+      if (!sw() && fab()) {
+        c.target(fab);
+        c.show(aeT("tut.priv.title"), (d) => d.createDiv({ text: aeT("tut.priv.unfold") }), true);
+        await new Promise((res) => { const iv = setInterval(() => { if (sw()) { clearInterval(iv); res(); } }, 200); c.onEnd(() => { clearInterval(iv); res(); }); });
+        if (!c.live()) return;
+      }
+      const real = !!sw();
       let pill = null;
-      c.show(aeT("tut.priv.title"), (d) => {
-        d.createDiv({ text: aeT(real ? "tut.priv.turnReal" : "tut.priv.turn") });
-        if (!real) { const r = d.createDiv({ cls: "ae-tut-row" }); pill = r.createEl("button", { text: "☁ cloud → 🔒 local" }); }
-      }, true);
+      const showTurn = () => {
+        c.target(real ? sw : null);
+        c.show(aeT("tut.priv.title"), (d) => {
+          d.createDiv({ text: aeT(real ? "tut.priv.turnReal" : "tut.priv.turn") });
+          if (!real) { const r = d.createDiv({ cls: "ae-tut-row" }); pill = r.createEl("button", { text: "☁ cloud → 🔒 local" }); }
+        }, true);
+      };
+      showTurn();
+      const unguardSw = real ? aeTutOmniGuard(c, showTurn) : () => {};
+      c.onEnd(unguardSw);
       await new Promise((res) => {
         const ref = app.metadataCache.on("changed", (x) => { if (x === f && level() !== "cloud") res(); });
-        pill?.addEventListener("click", () => app.fileManager.processFrontMatter(f, (fm) => { fm.access = "local"; }));
-        c.onEnd(() => { app.metadataCache.offref(ref); res(); });
+        // Removed at the step's end: it sat on the real switch, one more listener every tour (b1u, memory check).
+        const onPill = () => app.fileManager.processFrontMatter(f, (fm) => { fm.access = "local"; });
+        pill?.addEventListener("click", onPill);
+        c.onEnd(() => { app.metadataCache.offref(ref); pill?.removeEventListener("click", onPill); res(); });
       });
+      unguardSw();
       if (!c.live()) return;
-      c.show(aeT("tut.priv.title"), (d) => d.createDiv({ text: aeT("tut.priv.done") }));
+      c.show(aeT("tut.priv.title"), (d) => { d.createDiv({ text: aeT("tut.priv.done", { level: level() }) }); d.createDiv({ cls: "ae-tut-note", text: aeT("tut.priv.cal") }); });
       await hold();
+      if (!c.live()) return;
+      // The note's name in the toolbar renames it (b1u: the tour never said so).
+      if (c.mobile) return true;   // phones learn the title on the Æ step
+      c.target(() => aeTutSeen(leafEl()?.querySelector(".toolbar-breadcrumb")) || aeTutSeenAll(".toolbar-breadcrumb"));
+      c.show(aeT("tut.priv.title"), (d) => d.createDiv({ text: aeT("tut.priv.titleDesk") }), false, { free: true });
+      await hold();
+      if (!c.live()) return;
+      const cust = () => aeTutSeen(leafEl()?.querySelector(".toolbar-tray-customize")) || aeTutSeenAll(".toolbar-tray-customize");
+      if (cust()) {
+        c.target(cust);
+        c.show(aeT("tut.priv.title"), (d) => aeTutLine(d, aeT("tut.priv.linksDesk")), false, { free: true });
+        await hold();
+      }
       return true;
+    },
+    // Phones: the Æ button folds the note's toolbar into one button beside Obsidian's + (b1u: walk people through it).
+    async omni(c) {
+      // Sizes, not offsetParent: Æ is fixed-position, so offsetParent is always null and the step skipped itself.
+      const fab = () => aeTutSeen(document.querySelector(".workspace-leaf.mod-active .ae-omni-fab")) || aeTutSeenAll(".ae-omni-fab");
+      const open = () => !!fab()?.classList.contains("is-on");
+      const wait = (want) => new Promise((res) => { const iv = setInterval(() => { if (open() === want) { clearInterval(iv); res(); } }, 200); c.onEnd(() => { clearInterval(iv); res(); }); });
+      if (!fab()) return true;
+      c.target(fab);
+      c.show(aeT("tut.omni.title"), (d) => d.createDiv({ text: aeT("tut.omni.watch") }), true);
+      await wait(true);
+      if (!c.live()) return;
+      // Opening Æ must not raise the keyboard: if the note's title field took focus, let it go (b1u, Tour Test: the
+      // keyboard pushed the card under it and threw the ring off the toolbar).
+      const unfocus = () => { const a = document.activeElement; if (a && a.closest?.(".toolbar-bar--mobile") && /INPUT|TEXTAREA/.test(a.tagName)) a.blur(); };
+      unfocus(); await sleep(250); unfocus();
+      const showBar = () => { c.target(() => { const bar = document.querySelector(".toolbar-bar--mobile:not(.ae-folded)"); return bar ? [bar, aeTutSeen(bar.querySelector(":scope > .toolbar-breadcrumb, :scope > .toolbar-title-input"))].filter(Boolean) : null; }); c.show(aeT("tut.omni.title"), (d) => aeTutLine(d, aeT("tut.omni.done")), false, { free: true }); };
+      showBar();
+      let unguard = aeTutOmniGuard(c, showBar);
+      await hold();
+      unguard();
+      if (!c.live()) return;
+      if (open() && aeTutSeenAll(".toolbar-drawer-trigger")) {
+        const showLinks = () => { c.target(() => aeTutSeenAll(".toolbar-drawer-trigger")); c.show(aeT("tut.omni.title"), (d) => aeTutLine(d, aeT("tut.omni.links")), false, { free: true }); };
+        showLinks();
+        unguard = aeTutOmniGuard(c, showLinks);
+        await hold();
+        unguard();
+        if (!c.live()) return;
+      }
+      if (open()) {
+        c.target(fab);
+        c.show(aeT("tut.omni.title"), (d) => d.createDiv({ text: aeT("tut.omni.fold") }), true);
+        await wait(false);
+      }
+      return c.live() ? true : undefined;
+    },
+    // Phones: Obsidian's + makes a new note; Æther files it by type (the same chips as the new-tab lens).
+    async plus(c) {
+      // No ring: Obsidian's Android app draws its bottom pill and + natively, outside the page. The page's navbar
+      // actions are invisible stand-ins at other positions (the right-most is a hidden ⋮ menu), so any ring missed
+      // the + (G-159, measured over CDP on the S23). The card says where it is instead.
+      c.target(null);
+      let go;
+      c.show(aeT("tut.plus.title"), (d) => { d.createDiv({ text: aeT("tut.plus.watch") }); go = next(c, d); });
+      await go;
+      return c.live() ? true : undefined;
     },
     // Connections (b1u 2026-12-06): the choices about what leaves this device, asked rather than defaulted. The map
     // downloads and the VPN exit were asked on the Globe step; this asks the rest, each a plain on/off.
@@ -3803,6 +4271,7 @@ async function aeTutorialRun(plugin) {
           r.createEl("label", { text: aeT(label), attr: { for: "ae-tut-" + key } });
           cb.addEventListener("change", async () => { S[key] = cb.checked; await plugin.saveSettings("none"); AETHER_RT.refreshMain?.(true); });
         }
+        if (!require("obsidian").Platform.isDesktopApp) d.createDiv({ cls: "ae-tut-note", text: aeT("tut.conn.phone") });
         d.createDiv({ cls: "ae-tut-note", text: aeT("tut.conn.more") });
         go = next(c, d);
       });
@@ -3814,17 +4283,25 @@ async function aeTutorialRun(plugin) {
       const btn = () => document.querySelector('.side-dock-ribbon-action[aria-label="Open graph view"]');
       c.target(btn);
       c.show(aeT("tut.graph.title"), (d) => {
-        d.createDiv({ text: aeT("tut.graph.watch") });
+        d.createDiv({ text: aeT(c.mobile ? "tut.graph.watchMobile" : "tut.graph.watch") });
+        if (!c.mobile) return;   // desktop: the ringed ribbon icon, not a second way in (b1u: redundant)
         const r = d.createDiv({ cls: "ae-tut-row" });
-        r.createEl("button", { text: aeT("tut.graph.open") }).addEventListener("click", () => app.commands.executeCommandById("graph:open"));
+        r.createEl("button", { cls: "mod-cta", text: aeT("tut.graph.open") }).addEventListener("click", () => app.commands.executeCommandById("graph:open"));
       }, true);
       await new Promise((res) => {
+        // Already in front (opened before this card, or the step came back to it): carry on.
+        if (app.workspace.activeLeaf?.view?.getViewType?.() === "graph" && app.workspace.activeLeaf.getRoot() === app.workspace.rootSplit) { res(); return; }
         const ref = app.workspace.on("active-leaf-change", (leaf) => { if (leaf?.view?.getViewType?.() === "graph") res(); });
         c.onEnd(() => { app.workspace.offref(ref); res(); });
       });
       if (!c.live()) return;
-      c.target(null);
-      c.show(aeT("tut.graph.title"), (d) => d.createDiv({ text: aeT("tut.graph.done") }));
+      // Ring the force/helix switch under the graph's own controls; free so the graph can be tried.
+      await sleep(400);
+      c.target(() => aeTutSeenAll(".workspace-leaf.mod-active .ae-graph-layout") || aeTutSeenAll(".mod-root .ae-graph-layout"));   // after a flip rebuilds the view, any visible switch in the main area
+      c.show(aeT("tut.graph.title"), (d) => {
+        d.createDiv({ text: aeT(c.mobile ? "tut.graph.doneMobile" : "tut.graph.done") });
+        d.createDiv({ cls: "ae-tut-note", text: aeT("tut.graph.switch") });
+      }, false, { free: true, dock: true });
       await hold();
       return true;
     },
@@ -3833,19 +4310,25 @@ async function aeTutorialRun(plugin) {
   for (let i = 0; i < AE_TUT_STEPS.length && !stop; i++) {
     const id = AE_TUT_STEPS[i];
     if (S.tutorial.done[id] || S.tutorial.skipped[id]) continue;
-    const root = await aeTutMain(app);
-    if (!root || !alive) break;
+    // 2D graph straight to 3D (b1u, G-159): the 3D step stays on the open graph instead of going back to Main first.
+    const onGraph = id === "graph3d" && AE_TUT_STEPS[i - 1] === "graph" && app.workspace.getLeavesOfType("graph").some((l) => l.getRoot() === app.workspace.rootSplit);
+    const root = onGraph ? true : await aeTutMain(app);
+    if (!root || !alive) { console.warn("[ÆL] tutorial: Main did not open; stopping before", id); break; }
+    await noModal();
     ends = [];
+    card.empty(); target = null; free = false;   // nothing stale shows while the next step finds its target
     let skipped = false;
     const ok = await Promise.race([
-      steps[id](ctx(root, i + 1)).catch((e) => { console.error("[ÆL] tutorial step failed:", id, e); return false; }),
+      steps[id](ctx(i + 1)).catch((e) => { console.error("[ÆL] tutorial step failed:", id, e); return false; }),
       new Promise((res) => { skip = () => { skipped = true; res(false); }; }),
     ]);
     skip = null;
     for (const fn of ends) { try { fn(); } catch (e) { /* step already gone */ } }
     target = null;
     if (stop) break;
-    if (ok) S.tutorial.done[id] = true; else if (skipped) S.tutorial.skipped[id] = true; else break;
+    // A step that can't finish is passed over, never the end of the tour.
+    if (ok) S.tutorial.done[id] = true; else S.tutorial.skipped[id] = true;
+    if (!ok && !skipped) console.warn("[ÆL] tutorial: step did not finish, passed over:", id);
     await plugin.saveSettings("none");
   }
 
@@ -3859,6 +4342,7 @@ async function aeTutorialRun(plugin) {
     card.empty(); card.removeClass("is-turn"); ring.style.display = "none";
     card.createEl("h4", { text: aeT("tut.end.title") });
     card.createDiv({ text: aeT(stop ? "tut.end.stopped" : "tut.end.body") });
+    if (!stop) card.createDiv({ cls: "ae-tut-note", text: aeT(mobile ? "tut.end.tipsMobile" : "tut.end.tips") });
     const row = card.createDiv({ cls: "ae-tut-row" });
     const list = demos();
     if (list.length) {
@@ -3870,8 +4354,9 @@ async function aeTutorialRun(plugin) {
   });
   alive = false; cancelAnimationFrame(raf);
   document.removeEventListener("keydown", onKey, true);
-  ring.remove(); card.remove();
+  ring.remove(); card.remove(); veils.forEach((v) => v.remove()); extra.forEach((e) => e.remove());
   AETHER_RT.tutOn = false;
+  if (!aeTutHolding(S)) setTimeout(() => aeTutAskHeld(app), 700);
 }
 
 // ── Accessibility (G-097) ──
@@ -4684,27 +5169,71 @@ const AE_STRINGS_EN = {
   "tut.finish": "Done",
   "tut.stop": "Stop tutorial",
   "tut.next": "Next",
+  "tut.omni.reopen": "The toolbar folded away. Tap the ringed Æ to open it again.",
+  "tut.omni.links": "{i:menu} opens the quick links: this note's buttons (a task's go to the Tasks page and Main), then your pins. Its last row, Customize toolbar, edits both: this note's buttons, kept in its toolbar property, and pins that show on every note, on all your devices.",
+  "tut.priv.linksDesk": "Beside the access switch, {i:chevron-down} opens the note's properties. The ringed {i:settings-2} customizes the toolbar: this note's quick links, kept in its toolbar property, and pins that show on every note, on all your devices.",
+  "tut.omni.fold": "Tap Æ again to fold it away. Tapping anywhere else folds it too.",
+  "tut.end.tipsMobile": "Handy commands, from the command palette (swipe down on a note; Settings → Mobile sets what that swipe does): What's new shows what this version changed, with a link to the devlog; Tutorial: start runs this tour again.",
+  "tut.today.watchMobile": "Every day gets one note, made from a template and filed by date. Tap Today to open it.",
+  "tut.g3d.watchMobile": "The same notes in three dimensions. Open it here.",
+  "tut.priv.titleDesk": "The note's name at the left of the toolbar is its title. Click it to rename the note: type, then Enter. The file and its title property both change, and anything a file name can't hold is pointed out without losing what you typed.",
+  "tut.priv.titleMobile": "The note's name above the toolbar is its title. Tap it to rename the note: type, then Enter. The file and its title property both change, and anything a file name can't hold is pointed out without losing what you typed.",
+  "tut.today.scratchOpen": "Its other half, the day's scratchpad, is open on the right: thoughts as they come, each stamped with the time. Click its tab to fold it away.",
+  "tut.graph.switch": "The ringed button switches the layout between force-directed and Æther's helix; the 3D graph follows.",
+  "tut.g3d.fly": "Both graphs fly to where you are: opened full size, to the note you came from; in the sidebar, to the note that's open.",
+  "tut.sb.tickerOn": "Beside it, the ticker runs the next bill, today's events and your active goals: hover holds it, click opens the note, right-click lists them all. Tune it or turn it off in Settings → Æther Loader → Status-bar ticker.",
+  "tut.end.tips": "Handy commands (Ctrl P): What's new shows what this version changed, with a link to the devlog; Tutorial: start runs this tour again.",
+  "tut.skipTap": "Skip",
+  "tut.cap.turnMobile": "Your turn: type anything, then tap",
+  "tut.cap.btn": "Capture",
+  "tut.cap.doneMoney": "That one starts with an amount, so it went to Money (Inbox/Finance). Everything else goes to Inbox/Capture. More on money next.",
+  "tut.globe.ask": "First, a question or two about the map on Main. Answer them and the tour carries on.",
+  "tut.cal.doneMobile": "Swipe left or right for the next or previous period. Tap a day to open it. The views are in Æ.",
+  "tut.cal.syncTitle": "Calendar sync",
+  "tut.cal.sync": "Æther can put these notes in the calendar app on your phone and computer, so reminders ring even with Obsidian closed. Google Calendar signs in with one click; iCloud, Fastmail and Nextcloud sync both ways too; any other calendar comes in read-only from its private link. Nothing is sent until you turn it on.",
+  "tut.cal.syncNow": "Set it up now",
+  "tut.cal.syncLater": "Later",
+  "tut.cal.syncOpen": "Settings is open at Calendar sync. Close Settings when you're done and the tour carries on.",
+  "tut.today.scratch": "Its other half is the day's scratchpad, for thoughts as they come, each stamped with the time. Click the ringed SCRATCHPAD tab to slide it open.",
+  "tut.today.scratchMobile": "Its other half is the day's scratchpad, for thoughts as they come, each stamped with the time. Swipe left on the note to slide it in; swipe right to fold it away.",
+  "tut.omni.title": "The Æ button",
+  "tut.omni.watch": "On a phone, every note's Æther toolbar folds into this Æ button beside Obsidian's +. Tap the ringed Æ to open it.",
+  "tut.omni.done": "This is the note's toolbar. The note's name above it is its title: tap it to rename the note (type, then Enter). {i:menu} holds its quick links; the access switch says who may read it; {i:chevron-up} opens its properties. Later steps will just say \"open Æ\".",
+  "tut.plus.title": "New note",
+  "tut.plus.watch": "Obsidian's + is at the bottom right, beside Æ. It opens a new tab with a button for each type: pick one, or make a new capture, and Æther files it in the Inbox.",
+  "tut.priv.body": "A note to practise on. Who may read it is set with the access switch in its toolbar.",
+  "tut.priv.unfold": "The access switch is in Æ. Tap the ringed Æ to open it.",
+  "tut.conn.phone": "Connection arcs on the globe are a computer feature; phones leave them off.",
+  "tut.graph.watchMobile": "Æther adds a glow to the graph's hubs; zoom in to see each note's type icon.",
+  "tut.graph.doneMobile": "Pinch to zoom and drag to move; tap a note to open it.",
+  "tut.g3d.later": "Not now",
+  "tut.g3d.doneMobile": "Drag to move around and pinch to zoom; tap a note to see it.",
+  "tut.tab.watchMobile": "A new tab opens with a button for each type, your recent notes and Go to file.",
   "tut.money.title": "Money",
   "tut.money.watch": "The same box keeps your money: a signed amount is filed as spending or income. Watch:",
   "tut.money.demo": "-4.50 coffee",
   "tut.money.turn": "Try one, like -12 lunch or +850 paycheck, or press Next. Main's Money tile adds them up by month.",
   "tut.globe.title": "Globe",
-  "tut.globe.watch": "Main's sky follows your day: the globe, the weather where you are, the moon and the light. Your place, units and the map are in Settings → Æther Loader → Main screen.",
+  "tut.globe.watch": "Main's sky follows your day: the globe, the moon and the light. Two quick questions about the map come once the tour is done. Your place, units and the map are in Settings → Æther Loader → Main screen.",
   "tut.cal.title": "Calendar",
   "tut.cal.watch": "Notes with a date show on the calendar: daily notes, tasks with a due date, events. Open it from its tile.",
-  "tut.cal.done": "Month, week, day and year views are at the top. Click a day to add something to it. Back to Main next.",
+  "tut.cal.done": "Its views (month, week, day and year) switch in the ringed bar at the top. T jumps to today and the arrow keys step. Click a day to open it; the + on a day adds something to it.",
   "tut.g3d.title": "3D graph",
-  "tut.g3d.watch": "The same graph in three dimensions: fly along the strand. Drag to pan, scroll to zoom, hover a note to see it.",
+  "tut.g3d.watch": "The same notes in three dimensions. Its button sits just below the graph's in the left bar; open it from here this time.",
   "tut.g3d.open": "Open the 3D graph",
-  "tut.g3d.done": "Ctrl-hover a note for a preview; the command Fly to the current note finds where you are.",
+  "tut.g3d.done": "Drag to pan, scroll to zoom; hover a note to see its name, Ctrl-hover for a preview. The ringed button switches its layout too.",
   "tut.tab.title": "New tab",
-  "tut.tab.watch": "A new tab opens on the lens, with your recent notes and a box to start one. Open a new tab:",
+  "tut.tab.watch": "A new tab opens with a button for each type, your recent notes and Go to file. Click the ringed + (New tab), or press",
   "tut.tab.open": "Open a new tab",
-  "tut.tab.done": "Type a name to make a note, or pick a recent one. Back to Main next.",
+  "tut.tab.done": "Pick a type to make a note of it, or New capture; Go to file opens one you already have.",
+  "tut.sb.title": "Status bar",
+  "tut.sb.window": "This window button sets the window's opacity, from 100% down to 50%, and can keep Obsidian always on top.",
+  "tut.sb.windowOff": "Window opacity and always-on-top live in Settings → Æther Loader → Window; turn on its status-bar button to reach them from here.",
+  "tut.sb.ticker": "The status bar can also run a ticker of the next bill, today's events and your active goals. It's off until you turn it on: Settings → Æther Loader → Status-bar ticker.",
   "tut.set.title": "Settings",
   "tut.set.watch": "Everything Æther changes is in one settings page: the look, your region and currency, text size and motion, the graph, the map.",
   "tut.set.open": "Open Æther's settings",
-  "tut.set.done": "Have a look around; close Settings when you're done.",
+  "tut.set.done": "Make it yours: close Settings when you're done, and Æther's yours!",
   "upd.notice": "Æther {v} is available.",
   "upd.now": "Update",
   "upd.notes": "What's new",
@@ -4716,28 +5245,29 @@ const AE_STRINGS_EN = {
   "upd.failed": "Update failed, nothing was changed: {error}",
   "tut.today.title": "Today",
   "tut.today.watch": "Every day gets one note, made from a template and filed by date. Click Today to open it.",
-  "tut.today.done": "This is today's note. Write in it any time; the calendar shows every day you have one. Back to Main next.",
+  "tut.today.done": "This is today's note. Write in it any time; the calendar marks every day that has one.",
   "tut.types.title": "Types",
   "tut.types.watch": "Every note has a type. Each type has a page listing its open notes, with a box to make a new one.",
   "tut.types.turn": "Your turn: open any type's page from this row.",
-  "tut.types.done": "A type's page lists what's open and makes new notes of that type. Back to Main next.",
+  "tut.types.done": "A type's page lists what's open and makes new notes of that type.",
   "tut.priv.title": "Privacy",
   "tut.priv.note": "Privacy example",
   "tut.priv.watch": "Each note says who may read it, in its access property. local: only models on your own machine. cloud: any assistant you connect.",
-  "tut.priv.turn": "Your turn: it just switched to cloud. Click it to set it back to local.",
-  "tut.priv.turnReal": "Your turn: it just switched to cloud. Set access back to local here, in the note's properties.",
+  "tut.priv.turn": "Your turn: it just switched to cloud. Tap or click the button below to set it back to local.",
+  "tut.priv.turnReal": "Your turn: it just switched to cloud. Tap or click the ringed access switch to change who may read it.",
   "tut.conn.title": "Connections",
   "tut.conn.watch": "Æther has no account and sends nothing about you. A few features reach the internet; tick the ones you want.",
   "tut.conn.update": "Check for Æther updates once a day (asks GitHub; nothing about you is sent)",
   "tut.conn.traffic": "Show this computer's connections as arcs on the globe (read here, never sent)",
   "tut.conn.more": "Map downloads, the VPN exit and weather are in Settings → Æther Loader. PRIVACY.md lists everything.",
-  "tut.priv.done": "That's the access property; whole folders can be set at once. Unset means local.",
+  "tut.priv.done": "It's {level} now. Each press steps local → cloud → shared (agents may also write to it) → operator (hidden from every agent and from the index) → local. A note with no access set counts as local.",
+  "tut.priv.cal": "It also decides what calendar sync shows: a dated note marked cloud or shared goes to your calendar with its title; any other goes as a plain busy block named Æther, unless you choose to show every title in Calendar sync settings. Events that come in from a calendar are local.",
   "tut.graph.title": "Graph",
-  "tut.graph.watch": "The graph shows every note and its links. Open it from here or the left bar.",
+  "tut.graph.watch": "Æther adds a glow to the graph's hubs; zoom in to see each note's type icon. Open the graph from the ringed button in the left bar.",
   "tut.graph.open": "Open the graph",
-  "tut.graph.done": "The note you were on pulses, its links ripple, and recent notes glow faintly.",
+  "tut.graph.done": "Scroll to zoom and drag to move; click a note to open it.",
   "tut.end.title": "That's the essentials",
-  "tut.end.body": "That covers what Æther adds to Obsidian. Restart any time: Settings → Æther Loader, or the command Tutorial: start.",
+  "tut.end.body": "That covers what Æther adds to Obsidian.",
   "tut.end.stopped": "Tutorial stopped. Restart it any time with the command Tutorial: start.",
   "tut.end.remove.one": "Remove the {n} tutorial note",
   "tut.end.remove.other": "Remove the {n} tutorial notes",
@@ -4765,7 +5295,7 @@ const AE_STRINGS_EN = {
   "main.pickup": "Pick up", "main.pickup.meta": "recent", "main.pickup.empty": "No recent notes yet.", "main.more.file": "Go to file →",
   "main.keys": "/ capture · t today · c calendar · k tasks · f finance · g goals · o overview",
   "main.chips.aria": "Inbox by type",
-  "newtab.title": "New note", "newtab.sub": "Pick a type, or start typing. Æther files it to the Inbox.",
+  "newtab.title": "New note", "newtab.sub": "Pick a type, or make a new capture. Æther files it to the Inbox.",
   "newtab.capture": "New capture", "newtab.goto": "Go to file", "newtab.today": "Today's note", "newtab.home": "Home", "newtab.close": "Close",
   "newtab.types": "Note types", "newtab.drop": "Drop a vault folder here to import it, or a ticked import plan to apply it",
   "newtab.failed": "Could not create the note: {error}",
@@ -4797,6 +5327,7 @@ const AE_STRINGS_EN = {
   "fin.fx.used": "{list} counted in {primary} at the {date} rate", "fin.fx.saved": "{list} counted in {primary} at the saved {date} rate (offline)", "fin.fx.latest": "latest", "fin.fx.missing": "No rate for {list} yet: counted as written",
   // Greetings: one line is picked per hour. {user} is the greeting name.
   "greet.extreme": "Severe weather near you, {user}.", "greet.extreme.sub": "Check your local advisory before heading out.",
+  "greet.welcome": "Welcome to Æther, {user}.",
   "greet.base": ["The sky's the limit, {user}.", "{user} returns!", "What's on your mind, {user}?", "Good to see you, {user}."],
   "greet.lateNight": "Burning the midnight oil, {user}?", "greet.morning": "Morning, {user}.", "greet.evening": "Evening, {user}.",
   "greet.rain-light": ["Pack an umbrella, {user}!", "A good day to stay in and write, {user}."],
@@ -6644,6 +7175,17 @@ function renderToolbar(dv, app) {
       return "";
     };
     crumb.replaceWith(input);
+    // Phones: the field is anchored to the pill's right edge but is nearly screen-wide, so with the pill right of
+    // centre its left part ran off the screen (b1u). Keep it inside the screen's 16 px gutters, keyboard or not.
+    const keepOnScreen = () => {
+      if (!input.isConnected || !document.body.classList.contains("is-mobile")) return;
+      const bar = input.parentElement?.getBoundingClientRect(); if (!bar) return;
+      const vw = window.visualViewport?.width || innerWidth;
+      Object.assign(input.style, { right: "auto", left: `${Math.round(16 - bar.left)}px`, width: `${Math.round(vw - 32)}px`, maxWidth: "none" });
+    };
+    keepOnScreen();
+    window.visualViewport?.addEventListener("resize", keepOnScreen);
+    input.addEventListener("blur", () => window.visualViewport?.removeEventListener("resize", keepOnScreen), { once: true });
     if (select) input.select(); else input.focus();
     let done = false, busy = false;
     const finish = () => { done = true; warn.remove(); if (input.isConnected) input.replaceWith(crumb); after?.(); };
@@ -11524,7 +12066,7 @@ class AetherWindowTweaks {
     this.statusEl = this.plugin.addStatusBarItem();
     this.statusEl.addClass("aether-window-statusbar");
     this.statusEl.setAttribute("aria-label", "Window: always on top / opacity");
-    this.statusEl.innerHTML = renderIcon("app-window", { width: "14", height: "14" });
+    aeIconSet(this.statusEl, "app-window", { width: "14", height: "14" });
     this.plugin.registerDomEvent(this.statusEl, "click", (e) => {
       if (!Menu) return;
       const menu = new Menu();
@@ -11544,6 +12086,7 @@ class AetherWindowTweaks {
 // Injected rather than added to .obsidian/snippets/toolbar.css so it ships
 // and unloads with the plugin.
 const AE_CSS = `
+.ae-graph-layout.is-active{color:var(--interactive-accent)}
 /* Full width for the plugin-rendered splash (Main.md) and calendar. Scoped to
    those two elements; .obsidian/snippets/aether-full.css handles the JSX notes
    through .markdown-preview-view / .markdown-source-view, so the rules never
@@ -11654,6 +12197,8 @@ class AeTicker {
     this.el.addClass("ae-ticker");
     this.applyWidth();
     this.view = this.el.createDiv({ cls: "ae-ticker-view" });
+    // A wider or narrower bar needs a different number of copies: rebuild the crawl once resizing settles.
+    { let rt = 0; this.plugin.registerDomEvent(window, "resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (this.el?.isConnected && this._crawlOn()) { this._sig = null; this._crawl(); } }, 400); }); }
     // Hover holds the line where it is, mid-scroll included; leaving lets the next one in.
     this.el.addEventListener("mouseenter", () => { this.paused = true; clearTimeout(this.timer); clearTimeout(this._scrollT);
       const t = this.view.querySelector(".ae-ticker-text"); if (t) { t.style.transform = getComputedStyle(t).transform; t.style.transition = "none"; } });
@@ -11733,8 +12278,13 @@ class AeTicker {
     // Measured after layout; a timeout, not a frame, so it still runs with the window behind others.
     this._scrollT = setTimeout(() => {
       const w = first.getBoundingClientRect().width;
-      if (!w || w <= this.view.clientWidth) { track.removeClass("is-crawling"); return; }   // fits: sits still
-      run().setAttribute("aria-hidden", "true");
+      if (!w) { track.removeClass("is-crawling"); return; }
+      // Crawls even when everything fits (b1u: it ran once and stopped): the view keeps the width it has (one run at
+      // most), and enough copies follow that the end flows straight into the start.
+      // The ticker fills the bar (b1u: half of it sat empty); copies cover at least twice the visible width so the
+      // end flows into the start with no gap, and the track slides by exactly one run.
+      const vw = this.view.clientWidth || w;
+      for (let k = 0, n = Math.ceil((vw * 2) / w); k < n - 1; k++) run().setAttribute("aria-hidden", "true");
       const speed = Math.max(10, +this.plugin.settings.tickerSpeed || 40);
       track.style.setProperty("--ae-crawl-w", `${w}px`);
       track.style.setProperty("--ae-crawl-s", `${(w / speed).toFixed(1)}s`);
@@ -11787,7 +12337,7 @@ class AeTicker {
   }
 }
 const AE_TICKER_CSS = `
-.status-bar-item.ae-ticker { cursor: pointer; order: -1; min-width: 160px; overflow: hidden; padding-inline: 6px; }
+.status-bar-item.ae-ticker { cursor: pointer; order: -1; min-width: 160px; flex: 1 1 0; overflow: hidden; padding-inline: 6px; }
 .ae-ticker-view { overflow: hidden; width: 100%; }
 .ae-ticker-track { display: flex; width: max-content; white-space: nowrap; }
 .ae-ticker-track.is-crawling { animation: ae-crawl var(--ae-crawl-s, 30s) linear infinite; }
@@ -11799,6 +12349,7 @@ const AE_TICKER_CSS = `
 .ae-ticker-sep { padding-inline: 10px; color: var(--text-faint); }
 .ae-ticker-item.is-urgent .ae-ticker-ico, .ae-ticker-item.is-urgent .ae-ticker-text { color: var(--color-red); }
 .ae-ticker-view.is-still .ae-ticker-track { width: auto; overflow: hidden; text-overflow: ellipsis; }
+.ae-ticker-view.is-still .ae-ticker-run > .ae-ticker-sep:last-child { display: none; }
 .ae-ticker-line { display: flex; align-items: center; gap: 6px; white-space: nowrap; min-width: 0; }
 .ae-ticker-line.is-in { animation: ae-tick-in .38s ease-out; }
 @keyframes ae-tick-in { from { transform: translateY(100%); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -12162,6 +12713,17 @@ class AeLens {
 // the startup reveals the app"). One entry per release, newest first; it ships inside the Loader, so an update
 // brings its own notes. Keep it short: a few lines read at a glance, the full notes live on GitHub and itch.io.
 const AE_CHANGELOG = {
+  "0.1.7": {
+    lead: "A clearer first hour. Happy new year, and see you in the next one.",
+    items: [
+      ["map", "The tour is rebuilt for computer and phone: it waits for you, keeps out of the way and picks up where you left off. Show me around runs it."],
+      ["orbit", "The 3D graph is rebuilt to move like Obsidian's own: drag a note and its neighbours follow. A gear holds its forces."],
+      ["dna", "One button on both graphs switches between the force layout and Æther's helix."],
+      ["bell", "Fixed: Google Calendar items without a time now get a reminder, at 9:00 the day before."],
+      ["log-out", "Fixed: Sign out now forgets only this device; Remove access everywhere is its own button."],
+      ["history", "Fixed: Pick up no longer lists deleted notes, and Obsidian's daily-note command opens Æther's daily note."],
+    ],
+  },
   "0.1.6": {
     lead: "Your notes' dates, in your phone's calendar.",
     items: [
@@ -12273,6 +12835,29 @@ function aeBootSplash(plugin, { force = false, news = false } = {}) {
     aeIconEl(tip, "coffee", "ae-ico ae-boot-news-ico");
     tip.addEventListener("pointerdown", (e) => e.stopPropagation());
     tip.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); window.open(AE_TIP_URL); });
+    // Show me around (G-159): an updated vault never gets a release's new tour pages (the updater replaces plugin
+    // files only), so the card offers the interactive tour instead, which carries each release's setup steps.
+    const tour = foot.createEl("button", { cls: "mod-cta ae-boot-news-tour", text: "Show me around", attr: { type: "button" } });
+    tour.addEventListener("pointerdown", (e) => e.stopPropagation());
+    for (const ev of ["touchstart", "touchend", "mousedown"]) tour.addEventListener(ev, (e) => e.stopPropagation());
+    // On the phone the tap only closed the splash and the tour never started (b1u, Staging run): start on pointerup
+    // as well as click, once.
+    let going = false;
+    const go = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (going) return; going = true;
+      finish();
+      setTimeout(async () => {
+        try {
+          if (AETHER_RT.tutOn) return;
+          plugin.settings.tutorial = { done: {}, skipped: {}, dismissed: false };
+          await plugin.saveSettings("none");
+          aeTutorialRun(plugin);
+        } catch (err) { console.warn("[ÆL] show me around:", err); }
+      }, 900);
+    };
+    tour.addEventListener("pointerup", go);
+    tour.addEventListener("click", go);
     foot.createSpan({ cls: "ae-boot-news-go", text: aeIsMobile(app) ? "Tap to continue" : "Click or press any key" });
     requestAnimationFrame(() => card.classList.add("is-on"));
     stat.textContent = "ready";
@@ -12495,7 +13080,7 @@ body[inert]{background:#0e0d17!important}body.theme-light[inert]{background:#f4f
 .ae-boot-reveal.is-on{opacity:1;transform:none}
 .ae-boot-date{font-family:var(--font-monospace);font-size:clamp(14px,1.3vw,19px);color:var(--ae-soft)}
 .ae-boot-hello{font-size:clamp(30px,3.9vw,56px);line-height:1.1;font-weight:600;letter-spacing:-.02em}
-.ae-boot-log{position:absolute;left:40px;bottom:66px;margin:0;padding:0;background:none;border:0;font-family:var(--font-monospace);font-size:12px;line-height:20px;color:var(--ae-muted);z-index:1;white-space:pre}
+.ae-boot-log{position:absolute;left:40px;bottom:66px;margin:0;padding:0;background:none;border:0;font-family:var(--font-monospace);font-size:12px;line-height:20px;color:var(--ae-muted);z-index:1;white-space:pre;pointer-events:none}
 .ae-boot-ln{display:block;opacity:0}
 .ae-boot-ln.is-on{opacity:1}
 .ae-boot-ok{color:var(--ae-ok)}
@@ -12840,6 +13425,10 @@ function aeMainGreeting(user, wx) {
   const v = { user };
   const nc = (t) => aeNameCase(t, user);
   if (wx?.extreme) return { text: nc(aeT("greet.extreme", v)), sub: nc(aeT("greet.extreme.sub", v)), tier: "extreme" };
+  // A fresh vault, tutorial not yet begun: a welcome, not "{user} returns!" (G-159: a first-timer was greeted that way).
+  const tut = AETHER_RT.settings?.tutorial;
+  if (tut && !tut.dismissed && !Object.keys(tut.done || {}).length && !Object.keys(tut.skipped || {}).length && !aeDemo?.())
+    return { text: nc(aeT("greet.welcome", v)), tier: "base" };
   const base = aeTList("greet.base", v);
   // A played year changes the greeting with the sky, not the hour, so time-of-day lines would go stale (demo).
   if (aeDemoYear()) { /* no time-of-day lines */ }
@@ -13073,6 +13662,11 @@ function aeMapConsent(app, force = false) {
     const done = async (v) => { answered = true; m.close(); if (v) { AETHER_RT.settings.mapFetch = true; try { await AETHER_RT.save?.(); } catch (e) { /* in memory */ } } resolve(v); };
     row.createEl("button", { text: "Not now" }).addEventListener("click", () => done(false));
     row.createEl("button", { text: "Draw it", cls: "mod-cta" }).addEventListener("click", () => done(true));
+    aeNeverAsk(c, "Æther Loader's settings → Map data from the internet", async () => {
+      AETHER_RT.settings.mapFetch = false;
+      try { await AETHER_RT.save?.(); } catch (e) { /* in memory */ }
+      done(false);
+    });
     m.onClose = () => { if (!answered) resolve(false); };   // dismissed: not again this session
     m.open();
   }));
@@ -14920,7 +15514,12 @@ function aeMainBuild(plugin, leaf, host, file) {
     const recent = aeMainRecent(app, 5);
     const p3 = panel(aeT("main.pickup"), aeT("main.pickup.meta"));
     if (!recent.length) empty(p3, aeT("main.pickup.empty"));
-    for (const r of recent) row(p3, { title: r.title, kind: `${aeStr("type." + r.kind) ?? r.kind} · ${r.ago}`, fn: openFile(r.path), icon: ico(r.path) });
+    for (const r of recent) {
+      // A row whose note has gone since Main drew redraws Main rather than letting Obsidian make an empty note.
+      const of = openFile(r.path), fn = (e) => (app.vault.getAbstractFileByPath(r.path) ? of(e) : AETHER_RT.refreshMain?.(true));
+      if (of && "link" in of) fn.link = of.link;
+      row(p3, { title: r.title, kind: `${aeStr("type." + r.kind) ?? r.kind} · ${r.ago}`, fn, icon: ico(r.path) });
+    }
     more(p3, aeT("main.more.file"), () => app.commands.executeCommandById("switcher:open"), "search");
 
     chips.empty();
@@ -15027,7 +15626,7 @@ function aeMainSync(plugin, rebuild = false) {
     if (!box) continue;
     const file = leaf.view?.file;
     const css = file ? (app.metadataCache.getFileCache(file)?.frontmatter?.cssclasses ?? []) : [];
-    const want = S.mainScreen !== "classic" && !!file && css.includes("main-splash");
+    const want = !!file && css.includes("main-splash");   // 0.1.7: Classic is retired; Main is always the lens
     for (const have of box.querySelectorAll(".ae-main")) {
       if (!want || rebuild || have.__aePath !== file.path) have.__aeDestroy?.();
     }
@@ -17013,7 +17612,7 @@ const AE_GL_ORGS = new Set();           // live organism layouts, for leftovers(
 function aeGlOrganism(view, r, ctl, o, getLayer) {
   const pinned = new Map();             // node id -> { node, x, y, released } as last sent to the worker
   const glides = new Map();             // node id -> { from: [x, y], t0 } while it returns to its place
-  let dead = false, placed = new Map(), targets = new Map(), info = new Map(), layVer = -1, dragId = null, mode = "pin";
+  let dead = false, placed = new Map(), targets = new Map(), info = new Map(), layVer = -1, dragId = null, mode = "pin", seenNodes = -1;
   let glideT = 0, gfx = null, veinKey = "", veinGeo = [], center = null, posts = 0, releaseT = 0;
   let lastPostAt = 0, verifyT = 0, frameN = 0, verifyAt = 0;
   const post = (m) => { posts++; lastPostAt = performance.now(); try { r.worker.postMessage(m); } catch (e) { /* the worker went with its view */ } };
@@ -17044,7 +17643,7 @@ function aeGlOrganism(view, r, ctl, o, getLayer) {
       if (!leaf || typeof leaf.rebuildView !== "function" || Date.now() - last < 60000) return;
       leaf.__aeRebuiltAt = Date.now();
       console.warn("[ÆL] graph worker not answering; rebuilding the graph view");
-      try { leaf.rebuildView(); } catch (e) { console.error("[ÆL] graph rebuild failed:", e); }
+      (async () => { await leaf.rebuildView(); if (leaf.isDeferred) await leaf.loadIfDeferred?.(); })().catch((e) => console.error("[ÆL] graph rebuild failed:", e));
     }, 2000);
   };
   const verifySoon = () => { clearTimeout(verifyT); verifyT = window.setTimeout(() => { verifyT = 0; verify(); }, 3000); };
@@ -17089,13 +17688,34 @@ function aeGlOrganism(view, r, ctl, o, getLayer) {
       if (hub) targets.set(id, [v[0], v[1]]);
       info.set(id, { depth: num(v[4], hub ? 1 : 2), k: 0, sector: num(v[3], -1) });
     }
+    // Nodes with no file of their own (unresolved links, attachments) have no place in the layout, so after a flip
+    // they kept the force layout's spots: a loose cloud across the helix (b1u, phone). Each sits on a small spiral
+    // beside a placed neighbour; with none, it stays free.
+    if (mode !== "free") {
+      const nb = new Map();
+      for (const e of r.links || []) {
+        const a = e.source && e.source.id, b = e.target && e.target.id;
+        if (a && b) { if (!nb.has(a)) nb.set(a, []); if (!nb.has(b)) nb.set(b, []); nb.get(a).push(b); nb.get(b).push(a); }
+      }
+      const count = new Map();
+      for (const n of r.nodes || []) {
+        if (placed.has(n.id)) continue;
+        const host = (nb.get(n.id) || []).find((x) => P.nodes[x] && Array.isArray(P.nodes[x]));
+        if (!host) continue;
+        const c = (count.get(host) || 0) + 1; count.set(host, c);
+        const h = placed.get(host) || P.nodes[host], ang = c * 2.39996, rad = 60 + 28 * Math.sqrt(c);
+        placed.set(n.id, [h[0] + rad * Math.cos(ang), h[1] + rad * Math.sin(ang)]);
+        info.set(n.id, { depth: 3, k: 0, sector: -1 });
+      }
+    }
+    seenNodes = (r.nodes || []).length;
   };
   // Once a second, but posting only on a change: a node that arrived (a graph just built, a filter brought it
   // back: Obsidian rebuilds it as a new object, unpinned), a place the layout file moved, or a node it no longer
   // places. In a steady graph this is a loop over the placed ids that sends nothing.
   const tick = () => {
     if (dead) return;
-    if (ctl.layoutVer !== layVer) { compute(); layVer = ctl.layoutVer; veinKey = ""; }
+    if (ctl.layoutVer !== layVer || (r.nodes || []).length !== seenNodes) { compute(); layVer = ctl.layoutVer; veinKey = ""; }
     const L = ctl.layoutData();
     setCenter(L && placed.size && L.forces && L.forces.center != null ? num(L.forces.center, null) : null);
     for (const [id, p] of pinned) {
@@ -18798,6 +19418,102 @@ function aeGlAttach(view, ctl) {
     pinned: () => (org ? org.pinned() : 0), orgPosts: () => (org ? org.posts() : 0), bundles: () => (org && org.bundles ? org.bundles() : null), veins: () => (org ? org.veins() : []), get attached() { return !dead; } };
 }
 
+// ── Graph layout switch (b1u 2026-12-24, G-159) ──
+// One choice shared by the 2D graph (Obsidian's graph and local graph) and the 3D graph: force-directed (Obsidian's
+// own layout; the 3D graph's disc) or the helix (the organism layout; the 3D graph follows layout.json). A button
+// under the graph's own controls flips it in either view and both follow. New vaults start force-directed.
+function aeGraphIsHelix(S) { return S?.graphLayout === "organism"; }
+async function aeGraphSetHelix(plugin, on) {
+  const S = plugin.settings;
+  S.graphLayout = on ? "organism" : "free";
+  S.graphPlacer = !!on;
+  aeGraphLayoutButtons(plugin);   // the button shows the new layout at once
+  await plugin.saveSettings("none");
+  try {
+    const g3 = plugin.app.plugins.plugins["aether-graph-3d"];
+    if (g3?.settings) {
+      g3.settings.shape = on ? "auto" : "plate";
+      await g3.saveSettings();
+      if (g3.data) await g3.build();
+      g3.styleVer++; g3.kick?.();
+      // Refit: the camera kept the old layout's framing, so the helix sat off-screen and looked like no change.
+      for (const v of g3.views || []) { try { v.fit?.(true); } catch (e) { /* view closing */ } }
+    }
+  } catch (e) { console.warn("[ÆL] 3D graph layout:", e); }
+  try { plugin.graphLiving?.restart(); } catch (e) { console.warn("[ÆL] graph layout:", e); }
+  // The pane's saved zoom belongs to the other layout (the helix is ~13x taller): helix -> force left the force graph a
+  // speck in the middle, which read as an empty pane on the phone (b1u). Drop it; each graph is fitted below.
+  try { const V = plugin.graphLiving?._views; if (V?.leaves) for (const t of ["graph", "localgraph"]) for (const l of plugin.app.workspace.getLeavesOfType(t)) delete V.leaves[l.id]; } catch (e) { /* no saved views */ }
+  // Rebuild every 2D graph so it lays out from scratch. Releasing the helix's pins alone left Obsidian's simulation
+  // starting from the hub rings, and it settled there: tight discs in a column, neither layout (b1u, G-159).
+  for (const t of ["graph", "localgraph"]) for (const l of plugin.app.workspace.getLeavesOfType(t)) {
+    try {
+      if (typeof l.rebuildView === "function") await l.rebuildView();
+      // On the phone the rebuilt view comes back deferred and Obsidian never loads it in place: the pane showed only
+      // the wallpaper after a flip (b1u, phone Graph 11/14). Load it now.
+      if (l.isDeferred && typeof l.loadIfDeferred === "function") await l.loadIfDeferred();
+    } catch (e) { console.warn("[ÆL] graph rebuild:", e); }
+  }
+  try { plugin.graphLiving?.scan?.(); } catch (e) { /* attaches on the next layout change */ }
+  aeGraphLayoutButtons(plugin);
+  // Fit each 2D graph to its notes once they are on their new places, and again after the force layout spreads out.
+  const fit = () => {
+    for (const l of plugin.app.workspace.getLeavesOfType("graph")) {
+      try {
+        const r = l.view?.renderer;
+        if (!r || !(r.width > 0 && r.height > 0)) continue;
+        const ns = r.nodes.filter((n) => Number.isFinite(n.x) && Number.isFinite(n.y));
+        if (ns.length < 2) continue;
+        const xs = ns.map((n) => n.x).sort((a, b) => a - b), ys = ns.map((n) => n.y).sort((a, b) => a - b);
+        const q = (a, f) => a[Math.min(a.length - 1, Math.max(0, Math.floor(a.length * f)))];
+        const x0 = q(xs, 0.02), x1 = q(xs, 0.98), y0 = q(ys, 0.02), y1 = q(ys, 0.98), d = devicePixelRatio;
+        const sc = Math.min(8, Math.max(1 / 128, 0.88 * Math.min((r.width * d) / Math.max(50, x1 - x0), (r.height * d) / Math.max(50, y1 - y0))));
+        r.targetScale = sc; r.setScale(sc); r.zoomCenterX = r.zoomCenterY = 0;
+        r.setPan((r.width * d) / 2 - ((x0 + x1) / 2) * sc, (r.height * d) / 2 - ((y0 + y1) / 2) * sc);
+        r.idleFrames = 0; r.changed();
+      } catch (e) { /* pane closing */ }
+    }
+  };
+  setTimeout(fit, 1500); setTimeout(fit, 4000);
+}
+function aeGraphLayoutButtons(plugin) {
+  const app = plugin.app, helix = aeGraphIsHelix(plugin.settings);
+  const tip = helix ? "Layout: helix. Click for force-directed." : "Layout: force-directed. Click for the helix.";
+  const paint = (b) => {
+    b.empty(); aeIconSet(b, helix ? "dna" : "share-2", { width: 16, height: 16 });
+    b.setAttr("aria-label", tip); b.toggleClass("is-active", helix);
+  };
+  // A small icon button with its own inline position (b1u, G-159). Inside Obsidian's .graph-controls it was hidden
+  // (that column positions each of its buttons itself and collapses when closed); on the 3D graph, with no position,
+  // it stretched into a full-width bar.
+  const make = (host, place) => {
+    if (getComputedStyle(host).position === "static") host.style.position = "relative";
+    let b = host.querySelector(":scope > .ae-graph-layout");
+    if (!b) {
+      b = host.createDiv({ cls: "clickable-icon ae-graph-layout", attr: { role: "button", tabindex: "0" } });
+    }
+    // Assigned every pass, not added once: the button outlives a plugin reload, and a listener added by the old
+    // instance flipped that instance's stale settings, so the switch did nothing.
+    b.onclick = (e) => { e.stopPropagation(); aeGraphSetHelix(plugin, !aeGraphIsHelix(plugin.settings)); };
+    b.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); b.click(); } };
+    Object.assign(b.style, { position: "absolute", zIndex: "5", display: "flex", alignItems: "center", justifyContent: "center", width: "auto", ...place });
+    paint(b);
+  };
+  for (const t of ["graph", "localgraph"]) for (const l of app.workspace.getLeavesOfType(t)) {
+    const host = l.view?.containerEl?.querySelector(".view-content") || l.view?.containerEl;
+    if (!host) continue;
+    // Under the gear and the wand, lined up with them: below the lowest of Obsidian's own control buttons.
+    const hr = host.getBoundingClientRect();
+    const own = [...host.querySelectorAll(".graph-controls-button, .graph-controls .clickable-icon")].filter((x) => !x.classList.contains("ae-graph-layout")).map((x) => x.getBoundingClientRect()).filter((r) => r.width > 0);
+    const low = own.sort((a, b) => b.bottom - a.bottom)[0];
+    make(host, low ? { top: Math.round(low.bottom - hr.top + 4) + "px", right: Math.round(hr.right - low.right) + "px" } : { top: "84px", right: "10px" });
+  }
+  for (const l of app.workspace.getLeavesOfType("aether-graph-3d")) {
+    const host = l.view?.containerEl?.querySelector(".view-content") || l.view?.containerEl;
+    if (host) make(host, { top: "10px", right: "10px" });
+  }
+}
+
 class AeGraphLiving {
   constructor(plugin) {
     this.plugin = plugin; this.app = plugin.app;
@@ -19277,6 +19993,7 @@ class AeGraphLiving {
         const pos = {};
         for (const n of r.nodes) if (n.x != null && Number.isFinite(n.x)) pos[n.id] = [Math.round(n.x), Math.round(n.y)];
         this._views.pos = pos;
+        this._views.posLayout = this.S.graphLayout === "organism" ? "organism" : "free";   // whose places these are
         break;
       }
       const L = this._views.leaves, keys = Object.keys(L).sort((a, b) => (L[b].at || 0) - (L[a].at || 0));
@@ -19300,7 +20017,10 @@ class AeGraphLiving {
           // With the organism layout, its places are the seeds (so the graph opens already in shape and the pins
           // need no reheat); a note it doesn't place starts where it was last.
           const lay = self.on && self.layoutPositions() && self.layoutPositions().nodes;
-          const saved = self.on && self._views && self._views.pos;
+          // Saved places only for the layout that made them: places saved under the helix (and files from before the
+          // tag, all helix-era) kept a force graph in the helix's shape on updated vaults (Aether Update Test 3).
+          const cur = self.S.graphLayout === "organism" ? "organism" : "free";
+          const saved = self.on && self._views && self._views.pos && (self._views.posLayout || "organism") === cur && self._views.pos;
           const pos = lay || saved ? { get: (id) => (lay && lay[id]) || (saved && saved[id]) } : null;
           if (pos) {
             let k = 0, n = 0;
@@ -19749,6 +20469,10 @@ async function aeCalImport(app, N, occs, meta, today, changes) {
   }
 }
 
+// Notes that arrived from a calendar: a link, or an importer such as b1u's old gcal_sync (origin google-calendar,
+// with a calendar-source but no calendar-uid). They're never sent out as Æther's own events.
+const aeCalImported = (n) => !!n.fm["calendar-source"] || ["calendar-link", "google-calendar"].includes(String(n.fm.origin || ""));
+
 // ── The sync ──
 // One engine, any calendar: a store lists events (two-way items, plus repeating occurrences that only come in) and
 // creates, updates and removes them. CalDAV (aeCalDavStore) and Google Calendar (aeGcalStore) are the two stores.
@@ -19779,6 +20503,9 @@ async function aeCalSyncStore(app, S, st, N, win, changes, store) {
       continue;
     }
     if (n.archived) continue;
+    // A note that came in from another calendar (a link, or an older importer) never goes out as Æther's own event;
+    // if one did, take it back (2026-12-24: a first sync sent 60 imported holidays to the Æther calendar).
+    if (own && aeCalImported(n)) { await store.remove(it); delete cache[uid]; changes.push(`removed from ${source} (it came from another calendar): ${n.file.path}`); continue; }
     const ev = own ? aeCalEventFor(app, n, S) : null;
     const nh = hashOf(n, ev), c = cache[uid];
     if (aeCalSame(n.sched, occ) && (!own || occ.summary === ev.summary)) { cache[uid] = { etag: it.etag, nh }; continue; }
@@ -19797,6 +20524,7 @@ async function aeCalSyncStore(app, S, st, N, win, changes, store) {
   for (const n of [...N.byId.values()]) {
     if (!n.sched || n.archived || n.sched.day < win.lo || n.sched.day > win.hi) continue;
     if (n.uid && (n.uid.includes("/") || String(n.fm.origin) !== store.origin || String(n.fm["calendar-source"]) !== source)) continue;
+    if (!n.uid && aeCalImported(n)) continue;
     const uid = n.uid || `aether-${n.id}`;
     if (seen.has(uid)) continue;
     if (cache[uid] || n.uid) {
@@ -19888,7 +20616,10 @@ async function aeGcalSignIn(app) {
     srv.on("close", () => clearTimeout(timer));
     srv.listen(0, "127.0.0.1", () => {
       port = srv.address().port;
-      window.open("https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({ client_id: c.id, redirect_uri: `http://127.0.0.1:${port}`,
+      // The system's default browser, where people's Google sign-ins live: window.open lands in Obsidian's own web
+      // viewer when that core plugin is on (b1u 2026-12-24).
+      const open = (u) => { try { require("electron").shell.openExternal(u); } catch (e) { window.open(u); } };
+      open("https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({ client_id: c.id, redirect_uri: `http://127.0.0.1:${port}`,
         response_type: "code", scope: AE_GCAL_SCOPE, access_type: "offline", prompt: "consent", code_challenge: challenge, code_challenge_method: "S256", state }));
     });
   });
@@ -19928,11 +20659,14 @@ function aeGcalStore(st) {
     let t;
     if (sched.start) {
       const a = new Date(`${sched.day}T${sched.start}:00`), b = new Date(a.getTime() + (sched.duration || 30) * 60000);
-      t = { start: { dateTime: a.toISOString() }, end: { dateTime: b.toISOString() } };
-    } else { const n = new Date(`${sched.day}T00:00:00`); n.setDate(n.getDate() + 1); t = { start: { date: sched.day }, end: { date: aeCalDay(n) } }; }
+      // The other kind of time is cleared explicitly: a PATCH merges, and Google refuses a start with both.
+      t = { start: { dateTime: a.toISOString(), date: null }, end: { dateTime: b.toISOString(), date: null } };
+    } else { const n = new Date(`${sched.day}T00:00:00`); n.setDate(n.getDate() + 1); t = { start: { date: sched.day, dateTime: null }, end: { date: aeCalDay(n), dateTime: null } }; }
     if (!ev) return t;
     return { ...t, summary: ev.summary, description: ev.link || "",
-      reminders: sched.start && remind > 0 ? { useDefault: false, overrides: [{ method: "popup", minutes: remind }] } : { useDefault: true } };
+      // All-day: Google counts minutes back from the day's midnight and allows none after it, so the nearest to
+      // CalDAV's 9:00 on the day is 9:00 the day before (900). It had no reminder at all (b1u, 0.1.7).
+      reminders: remind > 0 ? { useDefault: false, overrides: [{ method: "popup", minutes: sched.start ? remind : 900 }] } : { useDefault: true } };
   };
   const ok = (r, what) => { if (r.status < 200 || r.status > 299) throw new Error(`${what} failed (${r.status}${r.json.error ? `: ${r.json.error.message || ""}` : ""})`); return { etag: r.json.etag || "" }; };
   return {
@@ -20081,6 +20815,24 @@ class AetherLoaderPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on("layout-change", aeMain));
     this.registerEvent(this.app.workspace.on("file-open", aeMain));
     this.app.workspace.onLayoutReady(aeMain);
+    // A fresh vault (tutorial untouched, no note open) opens on Main, in reading view where it draws, with the
+    // Getting started button waiting. It used to open on a blank New tab, so a new user never saw the tour (G-159).
+    this.app.workspace.onLayoutReady(() => setTimeout(async () => {
+      try {
+        const t = this.settings.tutorial;
+        const fresh = t && !t.dismissed && !Object.keys(t.done || {}).length && !Object.keys(t.skipped || {}).length;
+        const main = this.app.vault.getAbstractFileByPath("Main.md");
+        const ws = this.app.workspace;
+        if (!fresh || !main || ws.getLeavesOfType("markdown").some((l) => l.getRoot() === ws.rootSplit)) return;
+        // Into the main pane, never the active leaf: on the phone the active leaf was the 3D graph's new sidebar slot,
+        // so Main opened there and the 3D graph went missing (G-159, mobile run).
+        let leaf = null;
+        ws.iterateRootLeaves((l) => { if (!leaf) leaf = l; });
+        leaf = leaf || ws.getLeaf("tab");
+        await leaf.openFile(main, { state: { mode: "preview" } });
+        ws.setActiveLeaf(leaf, { focus: true });
+      } catch (e) { console.warn("[ÆL] could not open Main on first start:", e); }
+    }, 400));
     AETHER_RT.refreshMain = (rebuild) => { try { aeMainSync(this, rebuild); } catch (e) { console.error("[ÆL] main screen failed:", e); } };
     AETHER_RT.loadWords = () => aeLoadWords(this);
     this.recordAdvert = (cards = [-1]) => aeRecordAdvert(this, cards);
@@ -20146,10 +20898,47 @@ class AetherLoaderPlugin extends Plugin {
       aeBuildInfo(this.app).then(async (b) => {
         if (!b || !b.version || this.settings.startGraphPlaced) return;
         try {
+          // Wait for the 3D plugin: placed before it had loaded, its sidebar tab was saved as an unknown view (a ghost
+          // icon titled "aether-graph-3d") and its ribbon icon didn't exist yet to move under the graph's (G-159).
+          if (this.app.plugins.enabledPlugins.has("aether-graph-3d")) {
+            for (let i = 0; i < 60 && !this.app.plugins.plugins["aether-graph-3d"]?._loaded; i++) await new Promise((r) => setTimeout(r, 200));
+            await new Promise((r) => setTimeout(r, 300));
+          }
           if (!this.app.workspace.getLeavesOfType("graph").length) {
+            // With its settings panel folded: it opened over the sidebar graph on a fresh install (G-159).
+            try {
+              const gp = this.app.internalPlugins?.getPluginById?.("graph")?.instance;
+              if (gp?.options) { gp.options.close = true; await gp.saveOptions?.(); }
+            } catch (e) { /* the panel stays as Obsidian has it */ }
             const leaf = this.app.workspace.getLeftLeaf(true);
             if (leaf) await leaf.setViewState({ type: "graph", active: false });
+            // The 3D graph opens beside it, as the next tab in the same panel (b1u 2026-12-24, G-159).
+            try {
+              // Desktop only: on a phone the sidebar is a drawer, and a 3D graph docked there opened in it (G-159).
+              if (leaf && !Platform.isMobile && this.app.plugins.enabledPlugins.has("aether-graph-3d") && !this.app.workspace.getLeavesOfType("aether-graph-3d").length) {
+                const parent = leaf.parent, at = parent?.children?.indexOf(leaf) ?? -1;
+                const l3 = parent ? this.app.workspace.createLeafInParent(parent, at + 1) : null;
+                if (l3) { await l3.setViewState({ type: "aether-graph-3d", active: false }); parent.selectTab?.(leaf); }
+              }
+            } catch (e) { console.warn("[ÆL] start 3D graph:", e); }
           }
+          // The signifier guide rests docked in the right sidebar from the start (b1u 2026-12-24, G-159).
+          try {
+            const sg = this.app.vault.getAbstractFileByPath("System/Docs/Signifiers.md");
+            if (sg && !this.app.workspace.getLeavesOfType("markdown").some((l) => l.view?.file === sg)) {
+              const r = this.app.workspace.getRightLeaf(false);
+              if (r) await r.openFile(sg, { state: { mode: "preview" }, active: false });
+            }
+          } catch (e) { console.warn("[ÆL] start signifiers:", e); }
+          try {
+            const rib = this.app.workspace.leftRibbon, G = "graph:Open graph view", D3 = "aether-graph-3d:Open 3D graph";
+            const ids = (rib?.items || []).map((x) => x.id);
+            if (typeof rib?.load === "function" && ids.includes(G) && ids.includes(D3) && ids.indexOf(D3) !== ids.indexOf(G) + 1) {
+              ids.splice(ids.indexOf(D3), 1); ids.splice(ids.indexOf(G) + 1, 0, D3);
+              rib.load({ hiddenItems: Object.fromEntries(ids.map((id) => [id, !!rib.items.find((x) => x.id === id)?.hidden])) });
+              this.app.workspace.requestSaveLayout?.();
+            }
+          } catch (e) { console.warn("[ÆL] ribbon order:", e); }
           this.settings.startGraphPlaced = true;
           await this.saveSettings("none");
         } catch (e) { console.warn("[ÆL] start graph:", e); }
@@ -20171,8 +20960,11 @@ class AetherLoaderPlugin extends Plugin {
     } });
     this.addCommand({ id: "tutorial-start", name: "Tutorial: start", callback: async () => {
       if (AETHER_RT.tutOn) return;
-      this.settings.tutorial = { done: {}, skipped: {}, dismissed: false };
-      await this.saveSettings("none");
+      // Resumes an unfinished tour where it was; starts over only once it was finished or stopped. It always started
+      // over, so a restart mid-run threw away the steps already done (G-159, Tour Test 5).
+      const t = this.settings.tutorial;
+      const left = AE_TUT_STEPS.some((id) => !t?.done?.[id] && !t?.skipped?.[id]);
+      if (!t || t.dismissed || !left) { this.settings.tutorial = { done: {}, skipped: {}, dismissed: false }; await this.saveSettings("none"); }
       aeTutorialRun(this);
     } });
     aeGraphPlacerInstall(this);
@@ -20204,6 +20996,12 @@ class AetherLoaderPlugin extends Plugin {
     try { aeWallpaper(this); } catch (e) { console.error("[ÆL] wallpaper layer failed:", e); }
     try { this._explorerOrder = aeExplorerOrder(this); } catch (e) { console.error("[ÆL] explorer order failed:", e); } // G-119
     try { this.graphLiving = new AeGraphLiving(this); this.graphLiving.start(); } catch (e) { console.error("[ÆL] living graph failed:", e); } // G-136
+    { // G-159: the force/helix switch on every graph view
+      let t = 0, t2 = 0; const run = () => { try { aeGraphLayoutButtons(this); } catch (e) { console.warn("[ÆL] graph layout button:", e); } }; const go = () => { clearTimeout(t); clearTimeout(t2); t = setTimeout(run, 250); t2 = setTimeout(run, 1600); };   // again once the graph has drawn its own controls
+      this.registerEvent(this.app.workspace.on("layout-change", go));
+      this.registerEvent(this.app.workspace.on("active-leaf-change", go));
+      this.app.workspace.onLayoutReady(go);
+    }
     // G-102: time in vault, the merits block (```ae-merits```), and a refresh of earned merits now and hourly.
     try {
       aeTimeTrack(this);
@@ -20232,6 +21030,74 @@ class AetherLoaderPlugin extends Plugin {
         child.registerEvent(this.app.vault.on("delete", soon));
         ctx.addChild(child);
       });
+      // Obsidian's own daily-note command made a dated file at the vault root (its default). Point it at the note
+      // Æther files, once, when the vault has no daily-notes settings of its own (G-159; updated vaults too).
+      (async () => {
+        try {
+          const ad = this.app.vault.adapter, cfg = `${this.app.vault.configDir}/daily-notes.json`;
+          if (!(await ad.exists(cfg))) {
+            const o = { folder: CONFIG.DAILY_NOTE_ROOT, format: "YYYY/MM - MMMM/dddd, MMMM Do YYYY", template: "System/Templates/daily-note-template" };
+            await ad.write(cfg, JSON.stringify(o, null, 2));
+            const dn = this.app.internalPlugins?.getPluginById?.("daily-notes")?.instance;   // read at startup only
+            if (dn && dn.options) Object.assign(dn.options, o);
+          }
+        } catch (e) { console.warn("[ÆL] daily-notes settings:", e); }
+      })();
+      // 0.1.7: updated vaults never got the release's folder icons (the updater replaces plugin files only). Once,
+      // add the shipped ones for folders that exist and have no icon; a folder's own icon is never touched.
+      // After the layout is ready: before it, the vault isn't indexed and every folder looks missing.
+      // A 3D graph tab not opened yet (Obsidian defers it) kept the ghost icon and its raw type name, saved by 0.1.6
+      // in workspace.json; the plugin's own icon only applies once it loads. Name it here without loading it.
+      this.app.workspace.onLayoutReady(() => {
+        try {
+          for (const l of this.app.workspace.getLeavesOfType("aether-graph-3d")) {
+            const v = l.view;
+            if (!v || typeof v.getViewType !== "function" || v.constructor?.name !== "DeferredView" && !l.isDeferred) continue;
+            try { v.getIcon = () => "orbit"; v.getDisplayText = () => "3D graph"; } catch (e) {}
+            if (l.tabHeaderInnerIconEl) aeIconSet(l.tabHeaderInnerIconEl, "orbit");
+            if (l.tabHeaderInnerTitleEl) l.tabHeaderInnerTitleEl.setText("3D graph");
+            l.tabHeaderEl?.setAttribute("aria-label", "3D graph");
+            this.app.workspace.requestSaveLayout?.();
+          }
+        } catch (e) { console.warn("[ÆL] 3D tab name:", e); }
+      });
+      // Once (0.1.7): a sidebar holding both graphs shows the 2D one first; updated vaults opened on the 3D tab (b1u).
+      this.app.workspace.onLayoutReady(async () => {
+        try {
+          if (this.settings.graphTabFirst017) return;
+          this.settings.graphTabFirst017 = true; await this.saveSettings("none");
+          for (const g of this.app.workspace.getLeavesOfType("graph")) {
+            const parent = g.parent;
+            if (g.getRoot() === this.app.workspace.rootSplit || !parent?.children || typeof parent.selectTab !== "function") continue;
+            if (parent.children.some((x) => (x.view?.getViewType?.() || x.getViewState?.().type) === "aether-graph-3d")) { parent.selectTab(g); this.app.workspace.requestSaveLayout?.(); }
+          }
+        } catch (e) { console.warn("[ÆL] graph tab first:", e); }
+      });
+      // Through Iconic's own saveFileIcon, in memory: writing its data.json and reloading Iconic froze updated
+      // vaults (Aether Update Test, 0.1.7 check), and Iconic's unload saved its old data over the new icons. The flag
+      // is set first, so a failure can never repeat on every start.
+      this.app.workspace.onLayoutReady(async () => {
+        try {
+          if (this.settings.iconicTopUp017 || !this.app.plugins.enabledPlugins.has("iconic")) return;
+          // Iconic finishes loading after layout-ready: wait for it (up to 30 s). Bailing out at once meant the
+          // top-up never ran, every start (Aether Update Test 2).
+          const ready = () => { const x = this.app.plugins.plugins.iconic; return x?.settings?.fileIcons && typeof x.saveFileIcon === "function" ? x : null; };
+          let ic = ready();
+          for (let i = 0; !ic && i < 60; i++) { await new Promise((r) => setTimeout(r, 500)); ic = ready(); }
+          if (!ic) return;   // still not there: try again next start, flag untouched
+          this.settings.iconicTopUp017 = true; await this.saveSettings("none");
+          const want = { Inbox: "lucide-inbox", Notes: "lucide-notebook", System: "lucide-cog", "System/Assets": "lucide-file-stack", "System/Bases": "lucide-database",
+            "System/LandingPages": "lucide-layout-dashboard", "System/Scripts": "lucide-code", "System/Templates": "templater-icon" };
+          const { TFolder } = require("obsidian");
+          for (const [path, icon] of Object.entries(want)) {
+            if (ic.settings.fileIcons[path]?.icon || !(this.app.vault.getAbstractFileByPath(path) instanceof TFolder)) continue;
+            try { ic.saveFileIcon({ id: path }, icon, null); } catch (e) { console.warn("[ÆL] folder icon:", path, e); }
+          }
+        } catch (e) { console.warn("[ÆL] folder icon top-up:", e); }
+      });
+      // Main's Pick up drops a note deleted or renamed after Main drew (b1u: it listed missing files).
+      { let mt = 0; const re = () => { clearTimeout(mt); mt = setTimeout(() => AETHER_RT.refreshMain?.(true), 500); };
+        this.registerEvent(this.app.vault.on("delete", re)); this.registerEvent(this.app.vault.on("rename", re)); }
       this.registerMarkdownCodeBlockProcessor("ae-day", (src, el, ctx) => { aeDayRender(el, this, ctx).catch((e) => console.error("[ÆL] day block failed:", e)); });
       this.registerMarkdownCodeBlockProcessor("ae-merits", (src, el) => { aeMeritsRender(el, this).catch((e) => console.error("[ÆL] merits failed:", e)); });
       this.registerMarkdownCodeBlockProcessor("ae-finance", (src, el) => { aeFinanceRender(el, this).catch((e) => console.error("[ÆL] finance failed:", e)); });
@@ -20620,7 +21486,7 @@ class AetherLoaderPlugin extends Plugin {
       // [toolbar, main-splash, main-splash-v2] so the existing main-splash CSS
       // hooks (title/metadata hiding, sizer collapse) still apply; the v2 class
       // just routes to the richer render.
-      if (this.settings.mainScreen !== "classic" && css.includes("main-splash")) {
+      if (css.includes("main-splash")) {   // 0.1.7: Classic is retired
         aeMainSync(this);
       } else if (css.includes("main-splash-v2")) {
         this._injectSplash(leaf, true);
@@ -20992,7 +21858,14 @@ function aeWallpaper(plugin) {
     v.muted = true; v.playsInline = true; v.poster = NO_POSTER; v.style.opacity = "0";
     try { blob = await blobUrl(rel); } catch (e) { console.warn("[ÆL wallpaper] cannot read", rel, e); return; }
     if (!v.isConnected && !layer?.contains(v)) { URL.revokeObjectURL(blob); blob = null; return; }
-    v.addEventListener("playing", () => { v.style.opacity = ""; }, { once: true });
+    v.addEventListener("playing", () => { if (hold) v.pause(); v.style.opacity = ""; }, { once: true });
+    // Still (battery saver, reduced motion): Android's web view may never decode a frame of a video that doesn't play,
+    // and with no poster the wall stayed black (b1u's phone below 20 %, 2026-12-25). Play it to its first frame and
+    // pause there; a video that won't start at all is shown as it is.
+    if (hold) {
+      v.addEventListener("loadedmetadata", () => { v.play().catch(() => { v.style.opacity = ""; }); }, { once: true });
+      setTimeout(() => { if (v.style.opacity === "0") v.style.opacity = ""; }, 4000);
+    }
     v.addEventListener("loadeddata", () => { if (hold) { v.style.opacity = ""; return; } v.play().catch(() => {
       // Autoplay refused: start on the first touch instead.
       const go = () => { v.play().catch(() => {}); };
@@ -21121,7 +21994,7 @@ class AetherLoaderSettingTab extends PluginSettingTab {
     const openSecs = new Set(Array.isArray(S.setOpenSecs) ? S.setOpenSecs : []);
     let box = containerEl;
     const section = (id, name, desc) => {
-      const d = containerEl.createEl("details", { cls: "ae-set-sec" });
+      const d = containerEl.createEl("details", { cls: "ae-set-sec", attr: { "data-ae-sec": id } });
       d.open = openSecs.has(id);
       d.addEventListener("toggle", () => {
         if (d.open) openSecs.add(id); else openSecs.delete(id);
@@ -21154,8 +22027,6 @@ class AetherLoaderSettingTab extends PluginSettingTab {
 
     // ── Look ──
     section("look", "Look", "Home screen, accent, widths");
-    dropdown("mainScreen", "Main screen", "Lens is the new screen; Classic is the banner and moon splash. Reopen Main after switching.",
-      [["lens", "Lens"], ["classic", "Classic"]], "splash", (v) => v, refreshMain);
     dropdown("splashMode", "Accent", "Auto follows the sun: day gold to night blue, on every note. Day or Night holds one end.",
       [["auto", "Auto (solar)"], ["day", "Day"], ["night", "Night"]], "splash", (v) => v, () => { try { applyAccent(aeAccentT(S)); } catch (e) { /* next tick */ } });
     toggle("atmosDusk", "Atmospheric dusk", "Dawn and dusk take their colour from the air outside: cold, clear air runs rose and magenta, warm, hazy air coral and amber; cloud and latitude change it too, and each day differs a little. Off, the accent blends the same way every day.", "none",
@@ -21220,8 +22091,8 @@ class AetherLoaderSettingTab extends PluginSettingTab {
 
     // ── Accessibility and colour ──
     section("a11y", "Accessibility and colour", "Text size, contrast, motion, colour vision");
-    slider("a11yTextScale", "Text size", "Toolbar labels, the phone's sheets and drawer, the properties panel, the calendar, Main, the dashboards and the classic splash, in percent (100 = as designed).", [80, 160, 10], "none", () => aeApplyA11y(S));
-    toggle("a11yContrast", "Higher contrast", "Full-strength text and borders on the toolbar and its sheets, the calendar, Main, the dashboards and the classic splash.", "none", () => aeApplyA11y(S));
+    slider("a11yTextScale", "Text size", "Toolbar labels, the phone's sheets and drawer, the properties panel, the calendar, Main and the dashboards, in percent (100 = as designed).", [80, 160, 10], "none", () => aeApplyA11y(S));
+    toggle("a11yContrast", "Higher contrast", "Full-strength text and borders on the toolbar and its sheets, the calendar, Main and the dashboards.", "none", () => aeApplyA11y(S));
     dropdown("a11yMotion", "Motion", "Startup animation, the lens, the wallpaper video, transitions on the toolbar, calendar, Main and dashboards. Follow system uses your OS's reduce-motion setting.",
       [["system", "Follow system"], ["reduce", "Reduce motion"], ["full", "Full motion"]], "none", (v) => v, () => aeApplyA11y(S));
     dropdown("a11yCvd", "Colour vision", "Off keeps the vivid palette. A type swaps in colours that stay apart for that type of colour blindness, everywhere: graph view, calendar, dashboards. Shapes still mark income ▲, bills and spending ▼, tasks ■ and bugs ◆.",
@@ -21393,10 +22264,14 @@ class AetherLoaderSettingTab extends PluginSettingTab {
             try { await aeGcalMakeCalendar(P.app); Object.assign(cs, aeCalLoad(P.app)); new Notice("Æther: made a new Æther calendar.", 6000); } catch (e) { new Notice("Æther: " + e.message, 8000); }
             this.display();
           }))
-          .addButton((b) => b.setButtonText(btn("Sign out")).onClick(async () => {
-            // Revoke at Google as well, so signing out really removes Æther's access, not just this computer's copy.
+          .addButton((b) => b.setButtonText(btn("Sign out")).onClick(() => {
+            // Forgets this vault's sign-in only. Revoking at Google would sign out every vault and computer using the
+            // same account (2026-12-24: signing out a test vault signed out b1u's own); that's the button below.
+            keep({ gRefresh: "", cache: {} }); new Notice("Æther: this vault is signed out of Google.", 6000); this.display();
+          }))
+          .addButton((b) => b.setButtonText(btn("Remove access everywhere")).setWarning().onClick(async () => {
             try { await require("obsidian").requestUrl({ url: "https://oauth2.googleapis.com/revoke", method: "POST", contentType: "application/x-www-form-urlencoded", body: `token=${encodeURIComponent(cs.gRefresh)}`, throw: false }); } catch (e) { /* offline: the local copy still goes */ }
-            keep({ gRefresh: "", cache: {} }); new Notice("Æther: signed out of Google; Æther's access is removed.", 6000); this.display();
+            keep({ gRefresh: "", cache: {} }); new Notice("Æther: removed Æther's access to your Google account, for every vault and computer.", 7000); this.display();
           }));
         if (desktop && !AE_GCAL_CLIENT.id) row("Your own Google app (advanced)", "Only needed until Æther's own Google app is published: the client ID and secret of a Desktop app from your Google Cloud project.")
           .addText((t) => t.setPlaceholder("Client ID").setValue(cs.gClientId || "").onChange((v) => keep({ gClientId: v.trim() })))
@@ -21427,7 +22302,7 @@ class AetherLoaderSettingTab extends PluginSettingTab {
       }
       dropdown("calSyncTitles", "What the calendar shows", "Your calendar provider can read whatever is sent to it.",
         [["private", "Titles only for notes marked cloud or shared; other notes show as “Æther”"], ["all", "Every note's title"]], "none");
-      dropdown("calSyncRemind", "Reminder", "Your calendar app raises it. Notes without a time remind at 9:00 on their day.",
+      dropdown("calSyncRemind", "Reminder", "Your calendar app raises it. Notes without a time remind at 9:00 on their day (Google Calendar: 9:00 the day before).",
         [[0, "No reminder"], [5, "5 minutes before"], [10, "10 minutes before"], [15, "15 minutes before"], [30, "30 minutes before"], [60, "1 hour before"]], "none", (v) => +v);
       dropdown("calSyncEvery", "Check for changes every", "Only while Obsidian is open. On the phone it also checks each time you open Obsidian.", [[2, "2 minutes"], [5, "5 minutes"], [15, "15 minutes"], [30, "30 minutes"]], "none", (v) => +v);
       row("Read-only calendars", "Shows events from any calendar that gives a private link (an iCal or .ics address), Google's and Outlook's included, as notes. Changes only come in; nothing is sent back. One per line: a name, a bar, the link. Google: Calendar settings → your calendar → Integrate calendar → Secret address in iCal format. Outlook: Settings → Calendar → Shared calendars → Publish a calendar.")
@@ -21498,20 +22373,12 @@ class AetherLoaderSettingTab extends PluginSettingTab {
 
     // ── Startup and new tab ──
     section("boot", "Startup and new tab", "The Æ lens");
-    row("Tutorial", "Five short steps on the essentials: capture, today, types, privacy and the graph. Starts over from the first.", "tutorialRestart")
+    row("Tutorial", "A short tour of everything Æther adds: capture and money, today and its scratchpad, the calendar and its sync, types, privacy, the graphs, the new tab and settings. Starts over from the first.", "tutorialRestart")
       .addButton((b) => b.setButtonText(btn("Start the tutorial")).onClick(() => { this.app.setting?.close(); this.app.commands.executeCommandById("global-loader:tutorial-start"); }));
     toggle("bootAnimation", "Startup animation", "Plays while the workspace loads; any click or key skips it. Off under reduced motion.");
     toggle("lensNewTab", "New-tab screen", "The lens and quick actions on an empty tab.", "none", () => AETHER_RT.refreshNewTab?.());
     toggle("lensSwapTones", "Swap the two tones", "Which accent is the hot inner light and which the cool outer one.", "none", () => { for (const l of AE_LENS.live) l.retheme(); });
     toggle("lensShootingStars", "Shooting stars", "An occasional one; it bends near the hole.");
-
-    // ── Classic splash ──
-    section("classic", "Classic splash", "Only with Main screen: Classic");
-    toggle("showWeather", "Weather chip", "", "splash");
-    toggle("showChipRow", "Type-chip row", "Per-type count chips under the divider.", "splash");
-    toggle("showTasksPanel", "Open Tasks panel", "", "splash");
-    toggle("showDailiesPanel", "Recent Dailies panel", "", "splash");
-    toggle("showInboxPanel", "Inbox-at-a-glance panel", "", "splash");
 
     // ── Import ──
     section("import", "Import a vault", "Drop a vault folder on an empty tab (desktop)");

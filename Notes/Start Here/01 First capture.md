@@ -1,9 +1,8 @@
 ---
-id: 20261224-e0006d
+id: 20261225-e0006d
 title: First capture
 type: evergreen
 status: active
-date: 2026-12-24
 access: shared
 tags:
   - tutorial
@@ -19,7 +18,7 @@ toolbar:
 ---
 # First capture
 
-Open **Main** and type into the capture box (or press `/` anywhere on Main). Press Enter. That's it: it lands in `Inbox/Capture`, dated, with an id, and you can sort it later or never.
+Open **Main** and type into the capture box (or press `/` anywhere on Main). Press Enter (on a phone: tap the box, type, then tap **Capture**). That's it: it lands in `Inbox/Capture`, dated, with an id, and you can sort it later or never.
 
 Money goes in the same box. Start with a sign:
 
